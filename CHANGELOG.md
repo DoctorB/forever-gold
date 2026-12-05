@@ -157,6 +157,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), SemVer version
 
 ### Fixed
 
+- After an AH scan the add-on no longer keeps working every few seconds
+  while the AH stays open: an item whose details the game never sends was
+  asked for again and again.
+
+- The "To do" screen says when what sells could not be measured: while
+  waiting for the next AH update it adds "stay at the AH until then to
+  measure what sells". Sales are measured only between two AH updates less
+  than 30 minutes apart. Advanced > History tells why the last update was
+  not compared (for example "2 h after the previous one").
+
 - Much faster after a scan and while buying: after a purchase, a purchase
   attempt or a price check only that item is priced again, not the whole
   AH (each time took 16-20 seconds), and scans and pricing use more of each

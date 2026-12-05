@@ -51,11 +51,23 @@ function Home.Freshness(app)
     local kind, seconds = app.autoScan:Status()
     if kind == "waiting" then
       parts[#parts + 1] = string.format(L("HOME_NEXT_SCAN"), Main.Wait(seconds))
+      if Home.SalesUnmeasured(app) then parts[#parts + 1] = L("HOME_SALES_STAY") end
     elseif kind == "off" then
       parts[#parts + 1] = L("HOME_AUTO_OFF")
     end
   end
   return table.concat(parts, "  ·  ")
+end
+
+-- True when the last full scan could not be compared with an earlier one
+-- because there was none recent enough: what sells is measured only
+-- between two scans at most SellThrough.MAX_GAP apart, and in game the AH
+-- is often opened once per session (no comparison 2026-11-21 to 12-05).
+-- Staying at the AH until the next automatic scan fixes it.
+function Home.SalesUnmeasured(app)
+  local last = app.sellThrough and app.sellThrough:Summary().last
+  if not last or (last.compared or 0) > 0 then return false end
+  return last.reason == "gap" or last.reason == "first" or last.reason == "gap_or_rows"
 end
 
 -- Button state of a buy action from the purchase in progress.

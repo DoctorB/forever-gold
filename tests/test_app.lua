@@ -1366,9 +1366,12 @@ T.Case("sell-through: units gone between two close scans count as sold", functio
   local third = { ["i:2589:0"] = lots({ { 1, 30 }, { 1, 31 }, { 1, 32 }, { 1, 33 }, { 1, 34 } }) }
   local r3 = run(third, 2800, 500)
   T.Eq(r3.compared, 0)
-  T.Eq(r3.reason, "gap_or_rows")
-  -- Too far apart: not compared either.
-  T.Eq(run(second, 2800 + 4000, 1000).compared, 0)
+  T.Eq(r3.reason, "rows")
+  -- Too far apart: not compared either, and the window can say why.
+  local r4 = run(second, 2800 + 4000, 1000)
+  T.Eq(r4.compared, 0)
+  T.Eq(r4.reason, "gap")
+  T.Eq(r4.gap, 4000)
   -- Enough watching: a rate and a clearing price.
   memory.items["i:2589:0"].h = 2
   local stats = sales:Stats("i:2589:0")

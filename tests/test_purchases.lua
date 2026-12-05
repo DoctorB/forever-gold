@@ -69,6 +69,29 @@ T.Case("commodity status arriving later triggers a re-evaluation", function()
   T.Eq(s.find(101).commodity, true)
 end)
 
+T.Case("an item whose commodity status never arrives is not asked forever", function()
+  local s = setup({ commodity101 = false })
+  s.ah.commodityItems[101] = nil
+  s.app.ah.commodity[101] = nil
+  s.app:EvaluateChunked()
+  s.clock.advance(5)
+  local function passes()
+    local n = 0
+    for _, e in ipairs(s.app.store.db.diagnostics.timings) do
+      if e.phase == "evaluate_items" then n = n + 1 end
+    end
+    return n
+  end
+  -- The client answers every request, but the information stays empty.
+  for _ = 1, 6 do
+    s.app:OnEvent("ITEM_KEY_ITEM_INFO_RECEIVED", 101)
+    s.clock.advance(5)
+  end
+  T.Eq(passes(), s.app.ah.MAX_COMMODITY_ASKS, "one re-evaluation per useful request, then none")
+  T.Eq(s.app.ah.commodity[101], nil, "no longer pending")
+  T.Eq(s.app.opportunities.results.counts.commodityPending, 1, "still shown as unknown")
+end)
+
 T.Case("evaluating one item again gives what a full evaluation gives", function()
   local s = setup({ rows = {
     { itemID = 101, count = 20, buyout = 700 }, { itemID = 201, count = 1, buyout = 200 },

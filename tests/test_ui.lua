@@ -507,3 +507,28 @@ T.Case("the window opens on the simple 'To do' screen; Advanced shows the tabs",
     T.Ok(frame.viewButton:IsShown())
   end)
 end)
+
+T.Case("the window says when sales could not be measured and how to fix it", function()
+  withClient(function(ns)
+    local app = ns.app
+    local Home, History = ns.UI.Panels.home, ns.UI.Panels.history
+    app.ah.IsOpen = function() return true end
+    app.autoScan.Status = function() return "waiting", 300 end
+    -- Previous scan 2 h 16 min earlier (in game 2026-12-05): nothing compared.
+    app.sellThrough.memory.lastRun = { t = 1, compared = 0, units = 0, items = 10, reason = "gap", gap = 8160 }
+    T.Ok(Home.Freshness(app):find(ns.L.HOME_SALES_STAY, 1, true), Home.Freshness(app))
+    local summary = History.SummaryLine(app)
+    T.Ok(summary:find("2 h", 1, true) and summary:find("30 min", 1, true), summary)
+    -- Data saved before the reasons were split still gets the hint.
+    app.sellThrough.memory.lastRun.reason = "gap_or_rows"
+    T.Ok(Home.SalesUnmeasured(app), "old reason")
+    -- After a real comparison the hint goes away.
+    app.sellThrough.memory.lastRun = { t = 2, compared = 12, units = 30, items = 10 }
+    T.NotOk(Home.Freshness(app):find(ns.L.HOME_SALES_STAY, 1, true), "no hint after a comparison")
+    T.Ok(History.SummaryLine(app):find("12", 1, true), "last comparison count")
+    -- With the AH closed the line keeps asking to open it, nothing more.
+    app.sellThrough.memory.lastRun = { t = 3, compared = 0, reason = "gap", gap = 9000 }
+    app.ah.IsOpen = function() return false end
+    T.NotOk(Home.Freshness(app):find(ns.L.HOME_SALES_STAY, 1, true), "AH closed")
+  end)
+end)

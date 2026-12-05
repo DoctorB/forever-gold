@@ -53,6 +53,16 @@ function History.SummaryLine(app)
   if app.sellThrough then
     local sales = app.sellThrough:Summary()
     line = line .. "  " .. string.format(L("SALES_SUMMARY"), sales.watched, sales.rated, math.floor(sales.hours))
+    local last = sales.last
+    if last and (last.compared or 0) > 0 then
+      line = line .. "  " .. string.format(L("SALES_LAST_OK"), last.compared)
+    elseif last and last.reason == "gap" and type(last.gap) == "number" then
+      line = line .. "  " .. string.format(L("SALES_LAST_GAP"), ns.UI.Main.Age(last.gap),
+        math.floor(ns.Services.SellThrough.MAX_GAP / 60))
+    elseif last and last.reason then
+      local key = "SALES_LAST_" .. tostring(last.reason)
+      if L(key) ~= key then line = line .. "  " .. L(key) end
+    end
   end
   return line
 end

@@ -152,8 +152,17 @@ end
 -- Returns a job for Step / Finish.
 function SellThrough:Begin(grouped, t, rows)
   local prev = self.memory.prev
-  local compare = prev ~= nil and type(prev.t) == "number" and t - prev.t > 0 and t - prev.t <= SellThrough.MAX_GAP
-    and type(prev.rows) == "number" and prev.rows > 0 and (rows or 0) >= prev.rows * SellThrough.MIN_ROWS_RATIO
+  local gap = prev ~= nil and type(prev.t) == "number" and t - prev.t or nil
+  local inTime = gap ~= nil and gap > 0 and gap <= SellThrough.MAX_GAP
+  local enoughRows = prev ~= nil and type(prev.rows) == "number" and prev.rows > 0
+    and (rows or 0) >= prev.rows * SellThrough.MIN_ROWS_RATIO
+  local compare = inTime and enoughRows
+  -- Why nothing was compared, shown in the window: "first" scan, "gap" (the
+  -- previous scan is more than MAX_GAP old: in game the AH is often opened
+  -- once per session, 2026-12-05 the scans were 2 h 16 min apart) or "rows"
+  -- (this scan read far fewer rows).
+  local reason
+  if not compare then reason = (prev == nil and "first") or (not inTime and "gap") or "rows" end
   local keys = {}
   for itemKey, listings in pairs(grouped) do
     if #listings >= SellThrough.MIN_LISTINGS and not itemKey:find(":b", 1, true) then keys[#keys + 1] = itemKey end
@@ -161,7 +170,7 @@ function SellThrough:Begin(grouped, t, rows)
   table.sort(keys)
   return { keys = keys, grouped = grouped, t = t, rows = rows, compare = compare,
     hours = compare and (t - prev.t) / 3600 or 0, prevLevels = prev and prev.levels or {}, levels = {},
-    compared = 0, units = 0, reason = (not compare) and (prev and "gap_or_rows" or "first") or nil }
+    compared = 0, units = 0, reason = reason, gap = gap }
 end
 
 function SellThrough:Step(job, index)
@@ -202,7 +211,7 @@ function SellThrough:Finish(job)
     for i = 1, count - SellThrough.MAX_ITEMS do self.memory.items[oldest[i].key] = nil end
   end
   self.memory.lastRun = { t = job.t, compared = job.compared, units = job.units, items = #job.keys,
-    reason = job.reason }
+    reason = job.reason, gap = job.gap }
   return self.memory.lastRun
 end
 

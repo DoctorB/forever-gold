@@ -14,7 +14,7 @@ local AuctionHouse = {}
 ns.Compat.AuctionHouse = AuctionHouse
 
 function AuctionHouse.New(client)
-  return setmetatable({ client = client, open = false, callbacks = {}, indexBase = nil, commodity = {} },
+  return setmetatable({ client = client, open = false, callbacks = {}, indexBase = nil, commodity = {}, commodityAsks = {} },
     { __index = AuctionHouse })
 end
 
@@ -273,9 +273,15 @@ end
 -- Whether an item trades as a commodity (partial purchase at a unit price):
 -- true/false, or nil while the client loads the item key information
 -- (ITEM_KEY_ITEM_INFO_RECEIVED then fires onItemKeyInfo). Cached.
+-- An item whose information still says nothing after the event is asked
+-- at most MAX_COMMODITY_ASKS times: every event re-evaluated it and asked
+-- again (in game 2026-12-05 the same item came back every 6 s while the AH
+-- stayed open). It then stays unknown until the next /reload.
+AuctionHouse.MAX_COMMODITY_ASKS = 2
 function AuctionHouse:IsCommodity(itemID)
   local cached = self.commodity[itemID]
   if cached == true or cached == false then return cached end
+  if cached == nil and (self.commodityAsks[itemID] or 0) >= AuctionHouse.MAX_COMMODITY_ASKS then return nil end
   local c = self.client
   local okKey, key = c:Call("C_AuctionHouse", "MakeItemKey", itemID, 0, 0, 0)
   if not okKey or type(key) ~= "table" then return nil end
@@ -284,7 +290,10 @@ function AuctionHouse:IsCommodity(itemID)
     self.commodity[itemID] = info.isCommodity
     return info.isCommodity
   end
-  if ok then self.commodity[itemID] = "pending" end
+  if ok and cached ~= "pending" then
+    self.commodity[itemID] = "pending"
+    self.commodityAsks[itemID] = (self.commodityAsks[itemID] or 0) + 1
+  end
   return nil
 end
 
