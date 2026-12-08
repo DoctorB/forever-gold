@@ -157,6 +157,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), SemVer version
 
 ### Fixed
 
+- Items that merchants do not buy are no longer offered for resale to a
+  merchant, even when the game gives them a merchant price (Blinding
+  Powder). The add-on also learns them by itself: when a merchant refuses
+  an item you bought through it, or takes it for no gold, the item is left
+  out from then on. In the details of a merchant offer, "Merchants do not
+  buy it" leaves an item out by hand.
+
 - After an AH scan the add-on no longer keeps working every few seconds
   while the AH stays open: an item whose details the game never sends was
   asked for again and again.

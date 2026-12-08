@@ -100,7 +100,8 @@ function Selling:Plan()
         local feeBp = settings.feeBp or 500
         local gross = Money.Mul(unitPrice, quantity)
         local net = ns.Economy.Costs.NetRevenue(gross, feeBp)
-        local deposit = ns.Economy.Deposit.ForUnits(market.sellPrice or 0, quantity, commodity, nil, stack)
+        local deposit = ns.Economy.Deposit.ForUnits(market.depositPrice or market.sellPrice or 0, quantity, commodity,
+          nil, stack)
         local lossBp = settings.depositLossBp or ns.Strategies.Resale.DEFAULT_DEPOSIT_LOSS_BP
         local expected = (net or 0) - (Deposit.ExpectedLoss(deposit or 0, lossBp) or 0)
         local merchant = Money.Mul(market.sellPrice or 0, quantity)
@@ -155,7 +156,8 @@ function Selling:PostNext(itemID)
   local lot, action = self:Next(itemID)
   if not lot then return false, "nothing" end
   local okMoney, money = self.client:Call(nil, "GetMoney")
-  local deposit = Deposit.ForUnits(self.market(lot.itemID).sellPrice or 0, action.quantity, lot.commodity, nil,
+  local market = self.market(lot.itemID)
+  local deposit = Deposit.ForUnits(market.depositPrice or market.sellPrice or 0, action.quantity, lot.commodity, nil,
     lot.commodity and nil or action.quantity)
   if okMoney and type(money) == "number" and deposit and money < deposit then return false, "money" end
   local duration = Deposit.DEFAULT_DURATION

@@ -93,6 +93,7 @@ L.EMPTY_NO_DEALS = "Nessuna opportunità supera i filtri in questo momento."
 L.EMPTY_NO_DEALS_SCAN = "L'ultima scansione non ha trovato niente da comprare. La prossima potrebbe: vedi la riga di stato in alto."
 
 L.DETAIL_TITLE = "Dettaglio opportunità"
+L.DETAIL_NO_VENDOR = "I mercanti non lo comprano"
 L.DETAIL_CONFIDENCE = "Punteggio euristico %s (%s), non una probabilità. Penalità: %s"
 L.DETAIL_VENDOR = "Ricavo vendor = %d x %s = %s;  B = %s;  profitto = %s (nessuna commissione AH sulla vendita all'NPC)"
 L.DETAIL_RESALE_R = "R prudente = %d x %s = %s  (riferimento %s su %s giorni, concorrente più basso %s, buffer applicato)"

@@ -71,14 +71,27 @@ function Details.Ensure()
   frame.body = W.ScrollText(frame, false)
   frame.body:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -30)
   frame.body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 160)
+  -- Vendor offers: the player can say no merchant buys the item.
+  frame.noVendor = W.Button(frame, L("DETAIL_NO_VENDOR"), 190, function() Details.MarkNoVendor() end)
+  frame.noVendor:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -2)
   ns.UI.PurchasePanel.Build(frame)
   return frame
+end
+
+-- "Not bought by merchants": the item leaves the vendor offers for good
+-- (Services/VendorCheck); the list is evaluated again.
+function Details.MarkNoVendor()
+  local o = Details.current
+  if not (o and o.itemID and ns.app and ns.app.vendorCheck) then return end
+  ns.app.vendorCheck:Mark(o.itemID, "user", o.name)
+  if Details.frame then Details.frame:Hide() end
 end
 
 function Details.Show(opportunity)
   local frame = Details.Ensure()
   Details.current = opportunity
   frame.body:SetText(Details.Text(opportunity))
+  if opportunity.strategy == "vendor" and opportunity.itemID then frame.noVendor:Show() else frame.noVendor:Hide() end
   frame:Show()
   ns.UI.PurchasePanel.Show(opportunity)
 end

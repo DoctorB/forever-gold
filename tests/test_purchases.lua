@@ -390,6 +390,83 @@ T.Case("vendor check: other income in the same visit does not verify anything", 
   T.Eq(s.app.store.db.ledger[1].remaining, 10)
 end)
 
+-- Items a merchant does not buy although the client gives them a vendor
+-- price (Blinding Powder, 2026-12-08): never a vendor offer.
+local function evaluate(s)
+  s.app:EvaluateChunked()
+  s.clock.advance(5)
+end
+
+T.Case("no vendor: Blinding Powder is excluded from the start", function()
+  local s = setup()
+  T.Ok(s.app.vendorCheck:Blocks(5530), "seeded")
+  T.NotOk(s.app.vendorCheck:Blocks(101))
+end)
+
+T.Case("no vendor: an item marked by the player leaves the vendor offers, and can come back", function()
+  local s = setup()
+  T.Ok(s.find(101), "vendor offer before")
+  T.Ok(s.app.vendorCheck:Mark(101, "user", "Linen"))
+  T.Eq(s.app.store.db.noVendor[101].source, "user")
+  evaluate(s)
+  T.NotOk(s.find(101), "no vendor offer once marked")
+  T.NotOk(s.app.vendorCheck:Mark(101, "user"), "marked once")
+  T.Ok(s.app.vendorCheck:Unmark(101))
+  evaluate(s)
+  T.Ok(s.find(101), "vendor offer again after the player clears it")
+  T.Ok(s.app.vendorCheck:Unmark(5530), "the seed can be cleared too")
+  T.NotOk(s.app.vendorCheck:Blocks(5530))
+end)
+
+T.Case("no vendor: units gone at a merchant for no copper mark the item", function()
+  local s = setup({ bags = {} })
+  buyLinen(s)
+  local reports = {}
+  s.app.bus:Subscribe("vendor.check", function(report) reports[#reports + 1] = report end)
+  s.app:OnEvent("MERCHANT_SHOW")
+  s.bags[101] = 10
+  s.app:OnEvent("MERCHANT_CLOSED")
+  T.Eq(reports[1].gained, 0)
+  T.Ok(reports[1].noVendor)
+  T.Ok(s.app.vendorCheck:Blocks(101))
+  T.Eq(s.app.store.db.noVendor[101].source, "no_money")
+  local checks = s.app.store.db.diagnostics.vendorChecks
+  T.Eq(checks[#checks].itemID, 101, "the check names the item")
+end)
+
+T.Case("no vendor: a sale with copper does not mark the item", function()
+  local s = setup({ bags = {} })
+  buyLinen(s)
+  s.app:OnEvent("MERCHANT_SHOW")
+  s.bags[101] = 10
+  s.wallet.money = s.wallet.money + 1000
+  s.app:OnEvent("MERCHANT_CLOSED")
+  T.NotOk(s.app.vendorCheck:Blocks(101))
+end)
+
+T.Case("no vendor: the merchant's refusal marks the one bought item still in the bags", function()
+  local s = setup({ bags = {} })
+  s.app.client.env.ERR_VENDOR_DOESNT_BUY = "The merchant doesn't want that item."
+  buyLinen(s)
+  s.app:OnEvent("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
+  T.NotOk(s.app.vendorCheck:Blocks(101), "no merchant open: nothing learnt")
+  s.app:OnEvent("MERCHANT_SHOW")
+  s.app:OnEvent("UI_ERROR_MESSAGE", 1, "You are too far away.")
+  T.NotOk(s.app.vendorCheck:Blocks(101), "another message: nothing learnt")
+  s.app:OnEvent("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
+  T.Ok(s.app.vendorCheck:Blocks(101))
+  T.Eq(s.app.store.db.noVendor[101].source, "refused")
+end)
+
+T.Case("no vendor: deposits still follow the item's own vendor price", function()
+  local s = setup()
+  s.app.vendorCheck:Mark(101, "user")
+  local market = s.app.opportunities:BeginCrafting({}, {}).market(101)
+  T.Eq(market.sellPrice, 0, "no vendor exit")
+  T.Eq(market.depositPrice, 50, "deposit base kept")
+  T.Ok(market.depositFor, "deposit still estimated")
+end)
+
 T.Case("with the vendor price verified the margin becomes VERIFIED", function()
   local s = setup()
   s.ns.Core.Capabilities.VERIFIED.sellPrice = false

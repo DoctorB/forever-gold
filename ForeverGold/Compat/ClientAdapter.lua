@@ -60,6 +60,7 @@ ClientAdapter.EVENTS = {
   "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_CLOSE", "NEW_RECIPE_LEARNED", "MERCHANT_UPDATE",
   "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "TRAINER_SHOW", "TRAINER_UPDATE",
   "AUCTION_HOUSE_POST_ERROR", "AUCTION_HOUSE_POST_WARNING", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP",
+  "UI_ERROR_MESSAGE",
 }
 
 function ClientAdapter.New(env)
@@ -234,6 +235,13 @@ end
 function ClientAdapter:Money()
   local ok, money = self:Call(nil, "GetMoney")
   if ok and type(money) == "number" and not self:IsSecret(money) then return money end
+  return nil
+end
+
+-- A client string global (e.g. ERR_VENDOR_DOESNT_BUY), or nil.
+function ClientAdapter:GlobalString(name)
+  local value = self.env[name]
+  if type(value) == "string" and not self:IsSecret(value) then return value end
   return nil
 end
 

@@ -205,10 +205,17 @@ function Opportunities:EvaluateStep(job, index)
   end
   local listings = view.listings
   if commodity == true and view.source == "replicate" then listings = Opportunities.CommodityLevels(listings) end
+  -- A merchant that does not buy the item: no vendor exit (vendor price 0);
+  -- the AH deposit still follows the item's own vendor price.
+  local depositPrice = info and info.sellPrice
+  if info and self.noVendor and self.noVendor(itemID) then
+    info = ns.CopyTable(info)
+    info.sellPrice = 0
+  end
   local entry = {
     listings = listings, info = info, commodity = commodity,
     estimate = MarketValue.Estimate(self.history, itemKey, self.marketKey, now, { bufferBp = settings.bufferBp }),
-    depositFor = Opportunities.DepositFor(info and info.sellPrice, commodity, info and info.stackCount),
+    depositFor = Opportunities.DepositFor(depositPrice, commodity, info and info.stackCount),
     depositVerified = self.depositVerified and self.depositVerified() or false,
     sales = self.sales and self.sales:Stats(itemKey) or nil,
   }
@@ -360,6 +367,10 @@ function Opportunities:BeginCrafting(recipes, skills)
     local info = self.items and self.items:Read(itemID)
     if info then
       entry.sellPrice, entry.bound, entry.name = info.sellPrice, info.bindType == 1, info.name
+      -- sellPrice is the vendor exit (0 when no merchant buys it),
+      -- depositPrice the base of the AH deposit.
+      entry.depositPrice = info.sellPrice
+      if self.noVendor and self.noVendor(itemID) then entry.sellPrice = 0 end
       entry.depositFor = Opportunities.DepositFor(info.sellPrice, self.commodity and self.commodity(itemID), info.stackCount)
     elseif self.items then
       pending = pending + 1

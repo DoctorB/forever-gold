@@ -95,6 +95,7 @@ L.EMPTY_NO_DEALS = "No opportunity passes the filters right now."
 L.EMPTY_NO_DEALS_SCAN = "The last scan found nothing worth buying. The next scan may: see the status line above."
 
 L.DETAIL_TITLE = "Opportunity details"
+L.DETAIL_NO_VENDOR = "Merchants do not buy it"
 L.DETAIL_CONFIDENCE = "Heuristic score %s (%s), not a probability. Penalties: %s"
 L.DETAIL_VENDOR = "Vendor revenue = %d x %s = %s;  B = %s;  profit = %s (no AH fee on NPC sales)"
 L.DETAIL_RESALE_R = "R prudent = %d x %s = %s  (reference %s over %s days, lowest competitor %s, buffer applied)"

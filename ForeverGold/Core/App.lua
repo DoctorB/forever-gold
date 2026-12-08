@@ -162,7 +162,14 @@ function App:Load(saved)
   self.vendorCheck = ns.Services.VendorCheck.New({
     client = self.client, store = self.store, clock = clock,
     printer = function(report) self.bus:Publish("vendor.check", report) end,
+    trace = function(kind, data) self.diagnostics:Trace(kind, data) end,
+    -- An item leaves or joins the vendor exit: the offers change.
+    changed = function()
+      self.craftMarket = nil
+      if self.opportunities.results and not self.processing then self:EvaluateChunked() end
+    end,
   })
+  self.opportunities.noVendor = function(itemID) return self.vendorCheck:Blocks(itemID) end
   -- Callbacks beyond the scanner's own: commodity info and purchase events.
   self.ah.callbacks.onItemKeyInfo = function(itemID) self.bus:Publish("items.resolved", itemID) end
   self.ah.callbacks.onPurchase = function(event, ...) self.purchases:OnEvent(event, ...) end
@@ -1010,6 +1017,8 @@ function App:OnEvent(event, ...)
     self.selling:OnEvent(event)
   elseif event == "MERCHANT_CLOSED" then
     self.vendorCheck:OnMerchantClosed()
+  elseif event == "UI_ERROR_MESSAGE" then
+    self.vendorCheck:OnUIError(select(2, ...))
   elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_CLOSE" then
     -- Opening and closing are traced; the list updates are not: they come
     -- several per second while crafting (256 of 400 entries on 2026-11-14).
