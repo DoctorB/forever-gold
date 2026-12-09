@@ -51,7 +51,6 @@ T.Case("format keeps unknown visible", function()
 end)
 
 T.Case("short format drops the zero parts (main page)", function()
-  local ns = T.LoadAddon()
   local F = ns.Economy.Money.FormatShort
   T.Eq(F(1000000), "100g")
   T.Eq(F(1900), "19s")
