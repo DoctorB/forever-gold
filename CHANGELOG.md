@@ -4,6 +4,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), SemVer version
 
 ## [Unreleased]
 
+### Changed
+
+- A new, simpler main page. At the top your gold and, if you set one, a
+  gold goal with a bar (click "Goal" and type e.g. `100 Riding`, or
+  `/fg goal 100 Riding`): how much is missing and how much the items in
+  your bags would bring. Below, three short lists with one button per
+  row: "Sell now" (your bags, now including ore, bars, gems, leather and
+  cloth), "Buy and earn" (AH offers and recipes that pay off) and "Worth
+  gathering" (the best materials within your reach, sell or smelt).
+  Everything else (history, the full lists, equipment upgrades, recipes to
+  learn, settings) is under "Advanced"; the old "To do" screen is the
+  "Actions" tab there.
+
 ### Added
 
 - "What to gather" (button on the "To do" screen, tab "Gathering", also

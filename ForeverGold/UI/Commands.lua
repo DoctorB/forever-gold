@@ -49,6 +49,12 @@ function Commands.Handle(input)
     ns.Print(L("DIAG_SAVED"))
   elseif command == "probe" then
     ns.UI.Feedback.StartProbe(app)
+  elseif command == "goal" or command == "obiettivo" then
+    if ns.UI.Panels.home.SetGoal(app, rest or "") then
+      ns.UI.Main.RefreshPanel("home")
+    else
+      ns.Print(L("SIMPLE_GOAL_USAGE"))
+    end
   elseif command == "gather" or command == "raccolta" then
     ns.UI.Main.Open("gather")
   elseif command == "gear" then
@@ -70,7 +76,7 @@ function Commands.Handle(input)
     ns.Print(L("RESET_HINT"))
   else
     for _, line in ipairs({ L("HELP_1"), L("HELP_2"), L("HELP_3"), L("HELP_4"), L("HELP_6"),
-      L("HELP_5") }) do ns.Print(line) end
+      L("HELP_7"), L("HELP_5") }) do ns.Print(line) end
   end
 end
 

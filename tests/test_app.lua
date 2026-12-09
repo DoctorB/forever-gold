@@ -1318,7 +1318,7 @@ end)
 
 T.Case("'To do' screen: sell and craft actions, best gain first", function()
   local app, ns = sellingApp({ { itemID = 301, stackCount = 1 } })
-  local model = ns.UI.Panels.home.Model(app)
+  local model = ns.UI.Panels.todo.Model(app)
   local kinds = {}
   for _, action in ipairs(model.actions) do kinds[action.kind] = action end
   T.Ok(kinds.sell, "sell the Bar")
@@ -1766,7 +1766,7 @@ T.Case("equipment upgrades: usable, at the level, better than worn, cheapest gai
   T.Eq(run.results[1].slot, 12, "against the empty ring slot")
   T.Eq(run.results[2].name, "Chain Vest", "beats the dearer Slow Vest on gain per gold")
   T.Eq(run.results[2].gain, 6 + 3 * 0.8 + 100 * 0.05 - 2)
-  local model = ns.UI.Panels.home.GearModel(app)
+  local model = ns.UI.Panels.todo.GearModel(app)
   T.Ok(model.title:find("protection", 1, true), model.title)
   T.Ok(model.rows[1].text:find("Jade Band", 1, true) and model.rows[1].text:find("+8", 1, true), model.rows[1].text)
   T.Eq(model.rows[1].price, 300)
@@ -1786,13 +1786,13 @@ T.Case("equipment upgrades: usable, at the level, better than worn, cheapest gai
   app:OnEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 202, itemLevel = 20, itemSuffix = 0, battlePetSpeciesID = 0 })
   T.Eq(app.purchases.current.state, "located")
   T.Eq(ah.spendCalls, 0, "nothing spent before the second click")
-  local again = ns.UI.Panels.home.GearModel(app).rows[1]
+  local again = ns.UI.Panels.todo.GearModel(app).rows[1]
   T.Ok(again.button:find("300", 1, true) or again.button:find("3s", 1, true), again.button)
   again.run()
   T.Eq(ah.args.PlaceBid[1], 55)
   app:OnEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 55)
   T.Eq(app.purchases.current.state, "done")
-  T.Eq(ns.UI.Panels.home.GearModel(app).rows[1].text:find("Jade Band", 1, true), nil, "bought: off the list")
+  T.Eq(ns.UI.Panels.todo.GearModel(app).rows[1].text:find("Jade Band", 1, true), nil, "bought: off the list")
   -- Equipment changed: searched again once it settles.
   app:OnEvent("PLAYER_EQUIPMENT_CHANGED", 12)
   app:OnEvent("PLAYER_EQUIPMENT_CHANGED", 11)
@@ -1853,4 +1853,29 @@ T.Case("gathering screen: skills read from the client, prices of the scan, watch
   Store.RETENTION.maxKeys = saved
   T.Ok(market.items["i:2772:0"] or market.items["i:2589:0"], "a gathering key is kept over a newer one")
   T.NotOk(market.items["i:999:0"], "the unwatched key goes first")
+end)
+
+T.Case("main page: gathered materials are sold from the bags; sections hold at most four rows", function()
+  local app, ns = Fakes.App({})
+  local outputs = ns.Core.App.CraftedOutputs()
+  T.Ok(outputs[2772], "Iron Ore")
+  T.Ok(outputs[4338], "Mageweave Cloth")
+  T.Ok(outputs[7909], "Aquamarine")
+  local Simple = ns.UI.Panels.home
+  local saved = ns.UI.Panels.todo.Model
+  ns.UI.Panels.todo.Model = function()
+    local actions = {}
+    for i = 1, 6 do actions[i] = { kind = i <= 5 and "sell" or "buy", text = "row " .. i, gain = 100 * i, button = "B",
+      enabled = true, run = function() end } end
+    return { actions = actions, learn = {} }
+  end
+  ns.UI.Main.LastScan = function() return { t = 1 } end
+  local model = Simple.Model(app)
+  ns.UI.Panels.todo.Model = saved
+  T.Eq(#model.sections.sell.rows, 4)
+  T.Eq(model.sections.sell.more, 1)
+  T.Eq(model.potential, 1500, "all five sales count towards the goal")
+  T.Eq(#model.sections.earn.rows, 1)
+  T.Eq(model.sections.earn.rows[1].value, "+" .. ns.Economy.Money.Format(600))
+  T.Eq(model.sections.gather.empty, ns.L.SIMPLE_GATHER_NONE)
 end)

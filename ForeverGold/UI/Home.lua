@@ -1,4 +1,6 @@
--- Home ("To do"): the one screen most players need. A short list of
+-- Actions (advanced view; was the "To do" home screen): every action, recipes
+-- to learn and equipment upgrades. The main page (UI/Simple.lua) reuses its
+-- model. A short list of
 -- concrete actions, best gain first, each with one button:
 --   sell   items from the bags on the AH (Services/Selling, one auction per click)
 --   buy    an AH offer a merchant pays more for (Services/Purchases: the
@@ -12,7 +14,7 @@ local W = ns.UI.Widgets
 local Money = ns.Economy.Money
 ns.UI.Panels = ns.UI.Panels or {}
 local Home = {}
-ns.UI.Panels.home = Home
+ns.UI.Panels.todo = Home
 
 Home.MAX_ACTIONS = 8
 Home.MAX_LEARN = 3
@@ -320,20 +322,16 @@ function Home.Build(panel)
   panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
   panel.title:SetText(L("HOME_TITLE"))
   panel.money = W.Text(panel, "GameFontNormal", "RIGHT")
-  -- Left of the "Advanced" button (UI/Main.lua), which covered it in game.
   panel.money:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -124, -2)
   panel.fresh = W.Text(panel, "GameFontHighlightSmall")
   panel.fresh:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -22)
-  panel.fresh:SetPoint("RIGHT", panel, "RIGHT", -292, 0)
+  panel.fresh:SetPoint("RIGHT", panel, "RIGHT", -150, 0)
   panel.scan = W.Button(panel, L("BTN_SCAN"), 140, function()
     ns.UI.Main.demoResults = nil
     ns.UI.Feedback.StartScan(ns.app)
     Home.RefreshNow()
   end)
   panel.scan:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -18)
-  -- What to gather (Strategies/Gathering), in the advanced view.
-  panel.gather = W.Button(panel, L("BTN_GATHER"), 140, function() ns.UI.Main.Open("gather") end)
-  panel.gather:SetPoint("RIGHT", panel.scan, "LEFT", -4, 0)
   panel.gainHeader = W.Text(panel, "GameFontNormalSmall", "RIGHT")
   panel.gainHeader:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -142, -46)
   panel.gainHeader:SetWidth(90)
@@ -361,14 +359,14 @@ function Home.Build(panel)
     panel.gear[index] = newRow(panel, true)
   end
   if ns.app and ns.app.bus then
-    local function refresh() ns.UI.Main.RefreshPanel("home") end
+    local function refresh() ns.UI.Main.RefreshPanel("todo") end
     for _, topic in ipairs({ "crafting.updated", "selling.updated", "purchase.state", "batch.state", "gear.updated" }) do
       ns.app.bus:Subscribe(topic, refresh)
     end
   end
 end
 
-function Home.RefreshNow() ns.UI.Main.RefreshPanel("home") end
+function Home.RefreshNow() ns.UI.Main.RefreshPanel("todo") end
 
 function Home.Refresh(panel)
   local app = ns.app

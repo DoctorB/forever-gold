@@ -495,7 +495,10 @@ T.Case("the window opens on the simple 'To do' screen; Advanced shows the tabs",
     T.NotOk(frame.status:IsShown(), "no technical status line")
     T.Eq(frame.viewButton:GetText(), ns.L.BTN_ADVANCED)
     local home = frame.panels.home
-    T.Ok(home.empty:GetText():find("Open the auction house", 1, true), home.empty:GetText())
+    T.Ok(home.fresh:GetText():find("Open the auction house", 1, true), home.fresh:GetText())
+    T.Eq(home.titles.sell:GetText(), ns.L.SIMPLE_TITLE_sell, "three sections")
+    T.Ok(home.empty.earn:GetText():find("open the auction house", 1, true), home.empty.earn:GetText())
+    T.Ok(home.goalText:GetText():find("Goal", 1, true), "goal invitation")
     frame.viewButton.scripts.OnClick()
     T.Ok(frame.tabs.opportunities:IsShown(), "tabs in the advanced view")
     T.NotOk(frame.viewButton:IsShown(), "no button over the last tab")
@@ -530,5 +533,30 @@ T.Case("the window says when sales could not be measured and how to fix it", fun
     app.sellThrough.memory.lastRun = { t = 3, compared = 0, reason = "gap", gap = 9000 }
     app.ah.IsOpen = function() return false end
     T.NotOk(Home.Freshness(app):find(ns.L.HOME_SALES_STAY, 1, true), "AH closed")
+  end)
+end)
+
+T.Case("main page: the gold goal from a command or the box, its bar and what is missing", function()
+  withClient(function(ns)
+    local Simple = ns.UI.Panels.home
+    T.Eq(Simple.ParseGoal("100"), 1000000)
+    local copper, label = Simple.ParseGoal("75g 50s Mount")
+    T.Eq(copper, 755000)
+    T.Eq(label, "Mount")
+    T.Eq(Simple.ParseGoal("riding"), nil)
+    T.Eq(Simple.ParseGoal("0"), nil)
+    local app = ns.app
+    ns.UI.Commands.Handle("goal 100 riding")
+    T.Eq(app.store:Settings().goalCopper, 1000000)
+    T.Eq(app.store:Settings().goalLabel, "Riding", "capitalised after the lowercased command")
+    local goal = Simple.Goal(app, 561200)
+    T.Eq(goal.missing, 438800)
+    T.Eq(goal.fraction, 0.5612)
+    local text = Simple.GoalText({ goal = goal, potential = 12400 })
+    T.Ok(text:find("43g 88s", 1, true) and text:find("Riding", 1, true) and text:find("1g 24s", 1, true), text)
+    T.Ok(Simple.GoalText({ goal = Simple.Goal(app, 1200000) }):find(ns.L.SIMPLE_GOAL_DONE:sub(1, 4), 1, true))
+    T.Ok(Simple.SetGoal(app, "  "), "empty removes it")
+    T.Eq(app.store:Settings().goalCopper, nil)
+    T.NotOk(Simple.SetGoal(app, "abc"))
   end)
 end)

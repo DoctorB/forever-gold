@@ -1262,7 +1262,7 @@ end)
 
 T.Case("'To do' screen: a buy action asks the server, then confirms on the second click", function()
   local s = setup()
-  local Home = s.ns.UI.Panels.home
+  local Home = s.ns.UI.Panels.todo
   local model = Home.Model(s.app)
   local buy
   for _, action in ipairs(model.actions) do if action.kind == "buy" then buy = action end end

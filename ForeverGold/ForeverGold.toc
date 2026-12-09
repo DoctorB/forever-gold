@@ -69,6 +69,7 @@ UI\PurchasePanel.lua
 UI\Settings.lua
 UI\Panels.lua
 UI\Home.lua
+UI\Simple.lua
 UI\Tooltips.lua
 UI\Feedback.lua
 UI\Commands.lua

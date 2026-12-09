@@ -34,6 +34,8 @@ Store.DEFAULT_SETTINGS = {
   advancedView = false, -- false: only the "To do" screen; true: all the tabs
   gearMaxPrice = 10000, -- equipment upgrades: AH items up to 1 gold (Services/GearFinder)
   gearMinGain = 2, -- equipment upgrades: least score gain shown
+  goalCopper = nil, -- gold goal on the main page (e.g. riding), set by the player
+  goalLabel = nil, -- its name ("Riding")
 }
 
 Store.RETENTION = {

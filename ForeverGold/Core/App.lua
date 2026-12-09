@@ -852,6 +852,15 @@ function App.CraftedOutputs()
     local output = recipe.learned and recipe.outputs and recipe.outputs[1]
     if output then outputs[output.itemID] = recipe.name or true end
   end
+  -- Gathered materials (ore, bars, gems, leather, cloth) are sold from the
+  -- bags too: the main page's "Sell now".
+  for _, item in ipairs(ns.Strategies.Gathering.ITEMS) do
+    if outputs[item.itemID] == nil then outputs[item.itemID] = true end
+  end
+  for _, recipe in ipairs(ns.Data.Recipes.List()) do
+    local output = recipe.profession == "Mining" and recipe.outputs and recipe.outputs[1]
+    if output and outputs[output.itemID] == nil then outputs[output.itemID] = true end
+  end
   return outputs
 end
 
