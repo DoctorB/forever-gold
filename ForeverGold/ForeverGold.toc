@@ -43,6 +43,7 @@ Strategies\Resale.lua
 Strategies\Disenchant.lua
 Strategies\Crafting.lua
 Strategies\Conversion.lua
+Strategies\Gathering.lua
 Services\Scanner.lua
 Services\Opportunities.lua
 Services\Transactions.lua

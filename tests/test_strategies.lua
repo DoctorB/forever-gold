@@ -316,3 +316,78 @@ T.Case("several crafts: not enough reagents stops the count", function()
   T.Eq(run.limit, "reagents")
   T.Eq(run.cost, 5 * 30 + 5 * 60)
 end)
+
+-- Gathering ------------------------------------------------------------------
+local Gathering = ns.Strategies.Gathering
+
+local function gatherInput(prices, extra)
+  local input = {
+    skills = { mining = 132 }, level = 40, feeBp = 500,
+    price = function(itemID) return prices[itemID] end,
+    recipes = {
+      { id = 2658, name = "Smelt Silver", learned = true, reagents = { { itemID = 2775, quantity = 1 } },
+        outputs = { { itemID = 2842, quantity = 1 } } },
+      { id = 3307, name = "Smelt Iron", learned = false, reagents = { { itemID = 2772, quantity = 1 } },
+        outputs = { { itemID = 3575, quantity = 1 } } },
+      { id = 3308, name = "Smelt Gold", learned = false, reagents = { { itemID = 2776, quantity = 1 } },
+        outputs = { { itemID = 3577, quantity = 1 } } },
+    },
+  }
+  for key, value in pairs(extra or {}) do input[key] = value end
+  return input
+end
+
+local function byItem(rows, itemID)
+  for _, row in ipairs(rows) do if row.itemID == itemID then return row end end
+end
+
+T.Case("gathering: silver is worth more smelted, iron and gold raw (2026-12-09 prices)", function()
+  local rows = Gathering.Rows(gatherInput({
+    [2775] = { price = 611, min = 600, depth = 40 }, [2842] = { price = 876, min = 870, depth = 369 },
+    [2772] = { price = 450, min = 399, depth = 1726 }, [3575] = { price = 341, min = 330 },
+    [2776] = { price = 1529, min = 1529, depth = 865 }, [3577] = { price = 1018, min = 1000 },
+  }))
+  local silver, iron, gold = byItem(rows, 2775), byItem(rows, 2772), byItem(rows, 2776)
+  T.Eq(silver.best, "smelt")
+  T.Eq(silver.smeltNet, 876 - 43, "bar net of the 5% fee")
+  T.Eq(silver.value, 833)
+  T.Eq(silver.flip, 833 - 600, "AH only: ore at its lowest, bar sold")
+  T.Ok(silver.smeltLearned)
+  T.Eq(iron.best, "sell")
+  T.Eq(iron.sellNet, 450 - 22)
+  T.NotOk(iron.smeltLearned)
+  T.NotOk(iron.flip, "the bar is worth less than the ore")
+  T.Ok(iron.can)
+  T.NotOk(gold.can, "Gold needs 155")
+  T.Eq(gold.missing, 23)
+  T.Eq(gold.best, "sell")
+end)
+
+T.Case("gathering: what can be gathered now comes first, then by value; no profession, no rows", function()
+  local prices = {
+    [2772] = { price = 450, min = 399 }, [2776] = { price = 1529, min = 1529 }, [2770] = { price = 150, min = 146 },
+    [4338] = { price = 556, min = 550 }, [14047] = { price = 2000, min = 1900 }, [4234] = { price = 384, min = 374 },
+  }
+  local rows = Gathering.Rows(gatherInput(prices))
+  T.Eq(rows[1].itemID, 4338, "Mageweave at level 40, the most valuable within reach")
+  T.Eq(rows[2].itemID, 2772)
+  T.Eq(rows[3].itemID, 2770)
+  T.NotOk(rows[4].can)
+  T.NotOk(byItem(rows, 4234), "no Skinning: no leather rows")
+  local skinner = Gathering.Rows(gatherInput(prices, { skills = { skinning = 139 } }))
+  T.Ok(byItem(skinner, 4234), "Skinning: leather rows")
+  T.NotOk(byItem(skinner, 4234).can, "Heavy Leather needs 150")
+  T.NotOk(byItem(skinner, 2772), "no Mining: no ore rows")
+  T.Eq(#Gathering.Rows(gatherInput({}, { skills = {} })), 0)
+end)
+
+T.Case("gathering: skills from GetProfessions by skill line, then by name", function()
+  local skills = Gathering.Skills({
+    { name = "Mining", skill = 141, skillLine = 186 }, { name = "Blacksmithing", skill = 90, skillLine = 164 },
+    { name = "Scuoiatura", skill = 139 },
+  })
+  T.Eq(skills.mining, 141)
+  T.Eq(skills.skinning, 139)
+  T.Eq(skills.blacksmithing, nil)
+  T.Ok(Gathering.WatchedKeys()["i:2772:0"])
+end)

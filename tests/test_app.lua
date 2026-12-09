@@ -1816,3 +1816,41 @@ T.Case("gear scoring: weakest ring, two-hand against both hands, changes by weig
   T.Eq(changes[1].key, "STRENGTH")
   T.Eq(changes[2].delta, -2)
 end)
+
+T.Case("gathering screen: skills read from the client, prices of the scan, watched keys survive the cap", function()
+  local professions = {
+    [1] = { "Mining", "icon", 141, 150, 0, 0, 186 }, [2] = { "Blacksmithing", "icon", 90, 150, 0, 0, 164 },
+  }
+  local app, ns, clock, ah = Fakes.App({
+    rows = { { itemID = 2772, count = 20, buyout = 9000 }, { itemID = 2589, count = 20, buyout = 560 } },
+    items = { [2772] = { name = "Iron Ore", sellPrice = 150 }, [2589] = { name = "Linen Cloth", sellPrice = 13 } },
+    globals = {
+      GetProfessions = function() return 1, 2 end,
+      GetProfessionInfo = function(index) return unpack(professions[index]) end,
+      UnitLevel = function() return 40 end,
+    },
+  })
+  T.Eq(app:GatheringSkills().mining, 141)
+  T.Eq(#app:GatheringRows(), 0, "no scan, no prices")
+  app:OnEvent("AUCTION_HOUSE_SHOW")
+  T.Ok(app.scanner:Start())
+  ah.delivered = true
+  app:OnEvent("REPLICATE_ITEM_LIST_UPDATE")
+  clock.advance(30)
+  local rows = app:GatheringRows()
+  T.Eq(#rows, 2)
+  T.Eq(rows[1].itemID, 2772, "Iron Ore first: more value")
+  T.Eq(rows[1].price, 450)
+  T.Ok(rows[1].can)
+  T.Eq(rows[2].itemID, 2589)
+  -- The 10,000-key cap drops the least recently seen keys, never these.
+  local Store = ns.Data.Store
+  local saved = Store.RETENTION.maxKeys
+  Store.RETENTION.maxKeys = 1
+  local market = app.store:Market(app:MarketKey())
+  market.items["i:999:0"] = { days = {}, recent = {}, lastSeen = clock.now() + 100 }
+  app.history:Prune(clock.now(), ns.Strategies.Gathering.WatchedKeys())
+  Store.RETENTION.maxKeys = saved
+  T.Ok(market.items["i:2772:0"] or market.items["i:2589:0"], "a gathering key is kept over a newer one")
+  T.NotOk(market.items["i:999:0"], "the unwatched key goes first")
+end)

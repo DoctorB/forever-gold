@@ -613,6 +613,100 @@ end
 
 -- Portfolio ------------------------------------------------------------------
 
+local Gather = {}
+Panels.gather = Gather
+
+-- What to gather (Strategies/Gathering): one row per material of the
+-- character's gathering professions and the cloth of its level range.
+Gather.COLUMNS = {
+  { key = "item", width = 0.20 }, { key = "source", width = 0.15 }, { key = "price", width = 0.10, right = true },
+  { key = "onah", width = 0.08, right = true }, { key = "sales", width = 0.08, right = true },
+  { key = "best", width = 0.17 }, { key = "value", width = 0.10, right = true }, { key = "flip", width = 0.12, right = true },
+}
+
+local function sourceText(row)
+  if row.kind == "cloth" then return string.format(L("GATHER_SRC_cloth"), row.low, row.high) end
+  return string.format(L("GATHER_SRC_" .. row.kind), row.skill)
+end
+
+function Gather.Summary(app, rows)
+  local skills = app:GatheringSkills()
+  local parts = {}
+  for _, kind in ipairs({ "mining", "skinning", "herbalism" }) do
+    if skills[kind] then parts[#parts + 1] = string.format("%s %d", L("GATHER_PROF_" .. kind), skills[kind]) end
+  end
+  local first = #parts > 0 and table.concat(parts, "  ·  ") or L("GATHER_NO_PROF")
+  if #rows == 0 then return first .. "\n" .. L("GATHER_NO_PRICES") end
+  return first .. "\n" .. L("GATHER_NOTE")
+end
+
+function Gather.Rows(app, rows)
+  local out = {}
+  for _, row in ipairs(rows) do
+    local name = itemName(app, row.itemID)
+    local best = L("GATHER_BEST_sell")
+    if row.best == "smelt" then best = string.format(L("GATHER_BEST_smelt"), itemName(app, row.smeltInto)) end
+    local tip = { name, sourceText(row) }
+    if not row.can then tip[#tip + 1] = string.format(L("GATHER_TIP_MISSING"), row.missing) end
+    tip[#tip + 1] = string.format(L("GATHER_TIP_PRICE"), fmt(row.price), fmt(row.min), tostring(row.depth or "?"))
+    tip[#tip + 1] = string.format(L("GATHER_TIP_SELL"), fmt(row.sellNet))
+    if row.perHour then
+      tip[#tip + 1] = string.format(L("GATHER_TIP_SALES"), math.floor(row.perHour + 0.5))
+    else
+      tip[#tip + 1] = L("GATHER_TIP_NO_SALES")
+    end
+    if row.smeltInto then
+      local into = itemName(app, row.smeltInto)
+      if row.smeltNet then
+        tip[#tip + 1] = string.format(L("GATHER_TIP_SMELT"), into, fmt(row.smeltNet))
+      else
+        tip[#tip + 1] = string.format(L("GATHER_TIP_SMELT_NO_PRICE"), into)
+      end
+      if not row.smeltLearned then tip[#tip + 1] = L("GATHER_TIP_SMELT_UNLEARNED") end
+      if row.flip then tip[#tip + 1] = string.format(L("GATHER_TIP_FLIP"), fmt(row.min), into, fmt(row.flip)) end
+    end
+    tip[#tip + 1] = L("GATHER_TIP_REFERENCE")
+    local muted = not row.can and W.MUTED or nil
+    out[#out + 1] = {
+      cells = {
+        name, row.can and sourceText(row) or string.format(L("GATHER_NEEDS"), sourceText(row), row.missing),
+        fmt(row.price), tostring(row.depth or "-"), row.perHour and tostring(math.floor(row.perHour + 0.5)) or "-",
+        best, fmt(row.value), row.flip and ("+" .. fmt(row.flip)) or "-",
+      },
+      colors = { [1] = muted, [2] = muted, [6] = row.best == "smelt" and W.EMERALD or nil, [7] = row.can and W.GOLD or W.MUTED,
+        [8] = row.flip and W.EMERALD or nil },
+      tip = tip,
+    }
+  end
+  return out
+end
+
+function Gather.Build(panel)
+  panel.summary = W.Text(panel, "GameFontHighlightSmall")
+  panel.summary:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+  panel.summary:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
+  panel.summary:SetHeight(30)
+  if panel.summary.SetWordWrap then panel.summary:SetWordWrap(true) end
+  if panel.summary.SetJustifyV then panel.summary:SetJustifyV("TOP") end
+  local columns = {}
+  for index, column in ipairs(Gather.COLUMNS) do
+    columns[index] = { key = column.key, width = column.width, right = column.right, label = L("GATHER_COL_" .. column.key) }
+  end
+  panel.table = ns.UI.Table.New(panel, columns)
+  panel.table.frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -34)
+  panel.table.frame:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0)
+  if ns.app and ns.app.bus then
+    ns.app.bus:Subscribe("opportunities.updated", function() ns.UI.Main.RefreshPanel("gather") end)
+  end
+end
+
+function Gather.Refresh(panel)
+  local app = ns.app
+  local rows = app:GatheringRows()
+  panel.summary:SetText(Gather.Summary(app, rows))
+  panel.table:SetRows(Gather.Rows(app, rows), L("GATHER_NO_PRICES"))
+end
+
 local Portfolio = {}
 Panels.portfolio = Portfolio
 

@@ -49,6 +49,8 @@ function Commands.Handle(input)
     ns.Print(L("DIAG_SAVED"))
   elseif command == "probe" then
     ns.UI.Feedback.StartProbe(app)
+  elseif command == "gather" or command == "raccolta" then
+    ns.UI.Main.Open("gather")
   elseif command == "gear" then
     -- Printed once, after the re-read of items without data.
     app.gearProbe:Run(app.clock(), function(report)
@@ -67,7 +69,8 @@ function Commands.Handle(input)
     ns.UI.Main.Open("history")
     ns.Print(L("RESET_HINT"))
   else
-    for _, line in ipairs({ L("HELP_1"), L("HELP_2"), L("HELP_3"), L("HELP_4"), L("HELP_5") }) do ns.Print(line) end
+    for _, line in ipairs({ L("HELP_1"), L("HELP_2"), L("HELP_3"), L("HELP_4"), L("HELP_6"),
+      L("HELP_5") }) do ns.Print(line) end
   end
 end
 

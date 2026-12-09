@@ -181,7 +181,7 @@ function App:Load(saved)
   self:Subscribe()
   self.loaded = true
   -- Trim saved data written by older versions (smaller file, less memory).
-  self.history:Prune(clock(), nil)
+  self.history:Prune(clock(), ns.Strategies.Gathering.WatchedKeys())
   self:RestoreView()
   return self.store:Persisted(saved)
 end
@@ -712,6 +712,51 @@ end
 -- to this character when it has that profession (GetProfessions, any skill:
 -- the skill moves on between observations) and no other character claimed
 -- the same observation; the others wait for the profession window.
+-- Gathering screen (Strategies/Gathering): the character's gathering
+-- skills read now (GetProfessions), prices of the latest scan, sales
+-- measured between scans, the Mining recipes for smelting.
+function App:GatheringSkills()
+  local c = self.client
+  local result = { c:Call(nil, "GetProfessions") }
+  if result[1] ~= true then return {} end
+  local list = {}
+  for position = 2, table.maxn(result) do
+    local index = result[position]
+    if type(index) == "number" then
+      local ok, name, _, skill, _, _, _, skillLine = c:Call(nil, "GetProfessionInfo", index)
+      if ok and not c:IsSecret(skill) then list[#list + 1] = { name = name, skill = skill, skillLine = skillLine } end
+    end
+  end
+  return ns.Strategies.Gathering.Skills(list)
+end
+
+function App:GatheringRows()
+  local marketKey = self:MarketKey()
+  local history, sales = self.history, self.sellThrough
+  local function price(itemID)
+    local item = marketKey and history:Item(marketKey, "i:" .. itemID .. ":0")
+    local last = item and item.recent and item.recent[#item.recent]
+    if last and last.price then return { price = last.price, min = last.min, depth = last.depth, t = last.t } end
+    local days = item and item.days
+    local best
+    for day, bucket in pairs(days or {}) do
+      if bucket.price and (not best or day > best.day) then best = { day = day, price = bucket.price, min = bucket.min } end
+    end
+    if best then return { price = best.price, min = best.min } end
+    return nil
+  end
+  local recipes = {}
+  for _, recipe in ipairs(ns.Data.Recipes.List()) do
+    if recipe.profession == "Mining" then recipes[#recipes + 1] = recipe end
+  end
+  local okLevel, level = self.client:Call(nil, "UnitLevel", "player")
+  return ns.Strategies.Gathering.Rows({
+    skills = self:GatheringSkills(), level = okLevel and type(level) == "number" and level or nil,
+    feeBp = self.store:Settings().feeBp, price = price, recipes = recipes,
+    sales = function(itemID) return sales and sales:Stats("i:" .. itemID .. ":0") or nil end,
+  })
+end
+
 function App:MigrateRecipes(record)
   local c, db = self.client, self.store.db
   local result = { c:Call(nil, "GetProfessions") }
@@ -1000,7 +1045,7 @@ function App:OnEvent(event, ...)
   if event == "GET_ITEM_INFO_RECEIVED" then
     self.items:OnItemInfo(...)
   elseif event == "PLAYER_LOGOUT" then
-    self.history:Prune(self.clock(), nil)
+    self.history:Prune(self.clock(), ns.Strategies.Gathering.WatchedKeys())
   elseif event == "PLAYER_MONEY" or event == "BAG_UPDATE_DELAYED" then
     self.feeTest:OnBagsOrMoney()
     if event == "BAG_UPDATE_DELAYED" then self:CraftingAfterBags() end

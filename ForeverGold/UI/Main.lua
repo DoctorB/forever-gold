@@ -9,7 +9,7 @@ local Main = { tab = "home", offset = 0, rows = {},
   filters = { vendor = true, resale = true, allocated = false, verified = false } }
 ns.UI.Main = Main
 
-Main.TABS = { "home", "opportunities", "history", "professions", "sell", "portfolio", "settings" }
+Main.TABS = { "home", "opportunities", "history", "professions", "gather", "sell", "portfolio", "settings" }
 Main.ROW_HEIGHT = 18
 Main.COLUMNS = {
   { key = "item", width = 0.24 }, { key = "strategy", width = 0.19 }, { key = "qty", width = 0.05, right = true },
@@ -585,8 +585,8 @@ function Main.Ensure()
   frame.tabs, frame.panels = {}, {}
   local previous
   for _, name in ipairs(Main.TABS) do
-    -- 7 tabs fit the minimum width (820). "To do" goes back to the simple view.
-    local tab = W.Button(frame, L("TAB_" .. name), 108, function()
+    -- 8 tabs fit the minimum width (820). "To do" goes back to the simple view.
+    local tab = W.Button(frame, L("TAB_" .. name), 96, function()
       if name == "home" then Main.SetAdvanced(false) else Main.SelectTab(name) end
     end)
     if previous then

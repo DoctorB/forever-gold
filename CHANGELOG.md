@@ -6,6 +6,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), SemVer version
 
 ### Added
 
+- "What to gather" (button on the "To do" screen, tab "Gathering", also
+  `/fg gather`): for your Mining and Skinning skill and for the cloth of
+  your level, every material with its AH price, how many are on sale and
+  how many sell an hour, and whether it is worth more as it is or smelted
+  (Silver: smelt; Iron and Gold: sell the ore). The "Buy+smelt" column
+  shows the ores you can buy on the AH, smelt and sell as bars at a gain,
+  without gathering anything. Materials not yet within your skill are
+  greyed with the points missing. Their prices are no longer dropped from
+  the saved history when it is trimmed.
+
 - Equipment upgrades on the "To do" screen: after each AH scan the add-on
   looks for armour, rings, weapons and other equipment up to 1 gold that
   your character can use at its level and that beat what it wears, one row
