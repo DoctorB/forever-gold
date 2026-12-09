@@ -23,7 +23,7 @@ Simple.CARD_GAP = 8
 Simple.GATHER_HEIGHT = 44
 
 local function L(key) return ns.L[key] or key end
-local fmt = Money.Format
+local fmt = Money.FormatShort
 
 local function itemName(app, itemID, fallback)
   local info = itemID and app.items and app.items:Read(itemID)

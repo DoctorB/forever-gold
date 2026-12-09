@@ -609,3 +609,20 @@ T.Case("main page at the AH: action cards with one button; away: what to gather"
     Simple.Actions, app.GatheringRows = savedActions, savedRows
   end)
 end)
+
+T.Case("the main page never sits under the tabs; the window opens on it", function()
+  withClient(function(ns)
+    local Main = ns.UI.Main
+    ns.app.store:Settings().advancedView = true -- left on in an earlier session (in game 2026-12-09)
+    ns.UI.Commands.Handle("")
+    local frame = Main.frame
+    T.Eq(Main.tab, "home", "opens on the main page")
+    T.NotOk(frame.tabs.todo:IsShown())
+    frame.viewButton.scripts.OnClick()
+    T.Ok(frame.tabs.todo:IsShown(), "the gear shows the tabs")
+    T.Eq(Main.tab, "todo", "on the Actions tab, not the main page")
+    T.NotOk(frame.panels.home:IsShown(), "the main page does not cover the tabs")
+    Main.SelectTab("home")
+    T.Eq(Main.tab, "todo")
+  end)
+end)

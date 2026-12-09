@@ -119,6 +119,22 @@ function Money.Format(copper, unknownText)
   return sign .. table.concat(parts, " ")
 end
 
+-- Like Format without the zero parts: 1000000 -> "100g", 1900 -> "19s",
+-- 2508 -> "25s 8c", 0 -> "0c". For the main page.
+function Money.FormatShort(copper, unknownText)
+  if type(copper) ~= "number" then return unknownText or "?" end
+  local sign = copper < 0 and "-" or ""
+  copper = math.abs(copper)
+  local gold = floor(copper / Money.COPPER_PER_GOLD)
+  local silver = floor((copper - gold * Money.COPPER_PER_GOLD) / Money.COPPER_PER_SILVER)
+  local rest = copper - gold * Money.COPPER_PER_GOLD - silver * Money.COPPER_PER_SILVER
+  local parts = {}
+  if gold > 0 then parts[#parts + 1] = gold .. "g" end
+  if silver > 0 then parts[#parts + 1] = silver .. "s" end
+  if rest > 0 or #parts == 0 then parts[#parts + 1] = rest .. "c" end
+  return sign .. table.concat(parts, " ")
+end
+
 -- Basis points as a percentage string, e.g. 1500 -> "15.0%".
 function Money.FormatBp(bp)
   if type(bp) ~= "number" then return "?" end

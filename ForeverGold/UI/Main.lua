@@ -264,6 +264,9 @@ function Main.ApplyView()
   frame:SetSize(size[1], size[2])
   if frame.SetResizeBounds then frame:SetResizeBounds(size[1], size[2] - 40, 1600, 1000) end
   frame.viewButton.tip = L(advanced and "BTN_SIMPLE_VIEW" or "BTN_ADVANCED")
+  -- The main page is never shown under the tab bar (in game 2026-12-09 it
+  -- covered the tabs): the advanced view opens on the Actions tab.
+  if advanced and Main.tab == "home" then Main.tab = "todo" end
   -- The main page has a fixed size and no footer; the lists can grow.
   for _, region in ipairs({ frame.grip, frame.footer }) do
     if region then if advanced then region:Show() else region:Hide() end end
@@ -459,6 +462,7 @@ function Main.RefreshPanel(tab)
 end
 
 function Main.SelectTab(tab)
+  if tab == "home" and Main.Advanced() then tab = "todo" end
   Main.tab = tab
   local frame = Main.frame
   for _, name in ipairs(Main.TABS) do
@@ -685,6 +689,8 @@ function Main.Toggle()
   if frame:IsShown() then
     frame:Hide()
   else
+    -- The window always opens on the main page; the gear leads to the tabs.
+    if ns.app and ns.app.store then ns.app.store:Settings().advancedView = false end
     frame:Show()
     Main.SelectTab(Main.tab)
   end
@@ -692,6 +698,9 @@ end
 
 function Main.Open(tab)
   local frame = Main.Ensure()
+  if (not tab or tab == "home") and not frame:IsShown() and ns.app and ns.app.store then
+    ns.app.store:Settings().advancedView = false
+  end
   frame:Show()
   -- A command asking for another tab (/fg crafting...) opens the advanced view.
   if tab and tab ~= "home" and not Main.Advanced() then
