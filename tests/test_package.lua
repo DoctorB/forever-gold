@@ -227,10 +227,12 @@ T.Case("auctions are created only from the Sell button's click", function()
   local calls = 0
   for _ in panels:gmatch("PostNext%s*%(") do calls = calls + 1 end
   T.Eq(calls, 1, "one call, in Sell.Click (the button's OnClick)")
-  -- "To do" screen: one call, inside the run of a sell action (a row button's OnClick).
+  -- Actions screen and main page: one call, in Home.SellRun, the run of a sell
+  -- action (a row button's OnClick).
   local home = code(sources["UI/Home.lua"])
   calls = 0
   for _ in home:gmatch("PostNext%s*%(") do calls = calls + 1 end
   T.Eq(calls, 1)
-  T.Ok(home:find("run = function%(%)%s*local ok, reason = selling:PostNext"), "only inside an action's run (button click)")
+  T.Ok(home:find("function Home.SellRun%(selling, lot%)%s*return function%(%)%s*local ok, reason = selling:PostNext"),
+    "only inside an action's run (button click)")
 end)

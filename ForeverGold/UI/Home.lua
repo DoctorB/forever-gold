@@ -117,6 +117,15 @@ local function buyRun(app, opportunity, state, cap)
 end
 Home.BuyRun = buyRun
 
+-- What a sell button does: one auction of the lot's item per click.
+function Home.SellRun(selling, lot)
+  return function()
+    local ok, reason = selling:PostNext(lot.itemID)
+    if not ok then ns.Print(L("SELL_FAIL_" .. tostring(reason))) end
+  end
+end
+Home.BuyButton = buyButton
+
 -- Client name of a stat or slot (e.g. ITEM_MOD_STAMINA_SHORT "Stamina"),
 -- else the raw key.
 local function clientText(app, key)
@@ -203,10 +212,7 @@ function Home.Model(app)
         lot.lowest and fmt(lot.lowest) or L("SELL_TIP_NO_LISTING")),
         string.format(L("SELL_TIP_GET"), fmt(lot.net), fmt(lot.deposit or 0), fmt(lot.merchant)),
         blocked and L("SELL_BLOCKED_" .. blocked) or L("HOME_TIP_SELL_CLICK") },
-      run = function()
-        local ok, reason = selling:PostNext(lot.itemID)
-        if not ok then ns.Print(L("SELL_FAIL_" .. tostring(reason))) end
-      end,
+      run = Home.SellRun(selling, lot),
     }
   end
   -- Buy (merchant pays more): offers that are not speculative

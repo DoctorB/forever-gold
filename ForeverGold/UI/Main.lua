@@ -244,8 +244,14 @@ function Main.Advanced()
   return app and app.store and app.store:Settings().advancedView == true or false
 end
 
--- Simple view: no tab bar, no technical status line, the "To do" screen
--- right under the title. Advanced view: the tabs, "To do" first.
+-- Window chrome (design approved 2026-12-09): a flat dark window, a header
+-- with the name, the gear (advanced view) and close.
+Main.HEADER = 48
+Main.SIMPLE_SIZE = { 760, 540 }
+Main.ADVANCED_SIZE = { 920, 560 }
+
+-- Simple view: the main page (UI/Simple.lua) under the header, nothing else.
+-- Advanced view (the gear): tabs, the technical status line, every list.
 function Main.ApplyView()
   local frame = Main.frame
   if not frame then return end
@@ -254,14 +260,14 @@ function Main.ApplyView()
     if advanced then frame.tabs[name]:Show() else frame.tabs[name]:Hide() end
   end
   if advanced then frame.status:Show() else frame.status:Hide() end
-  local home = frame.panels.home
-  home:ClearAllPoints()
-  home:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, advanced and -74 or -32)
-  home:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -14, 22)
-  -- In the advanced view the "To do" tab leads back; the button would
-  -- cover the last tab (seen in game 2026-11-08).
-  if advanced then frame.viewButton:Hide() else frame.viewButton:Show() end
-  frame.viewButton:SetText(L("BTN_ADVANCED"))
+  local size = advanced and Main.ADVANCED_SIZE or Main.SIMPLE_SIZE
+  frame:SetSize(size[1], size[2])
+  if frame.SetResizeBounds then frame:SetResizeBounds(size[1], size[2] - 40, 1600, 1000) end
+  frame.viewButton.tip = L(advanced and "BTN_SIMPLE_VIEW" or "BTN_ADVANCED")
+  -- The main page has a fixed size and no footer; the lists can grow.
+  for _, region in ipairs({ frame.grip, frame.footer }) do
+    if region then if advanced then region:Show() else region:Hide() end end
+  end
   if not advanced then Main.tab = "home" end
 end
 
@@ -461,6 +467,9 @@ function Main.SelectTab(tab)
       if name == tab then panel:Show() else panel:Hide() end
     end
     frame.tabs[name]:SetEnabled(name ~= tab)
+    -- The open tab is the gold one.
+    local color = name == tab and W.PALETTE.gold or W.PALETTE.text
+    if frame.tabs[name].label then frame.tabs[name].label:SetTextColor(color[1], color[2], color[3]) end
   end
   if tab == "opportunities" then
     Main.RefreshTable()
@@ -552,53 +561,85 @@ end
 
 function Main.Ensure()
   if Main.frame then return Main.frame end
-  local frame = CreateFrame("Frame", "ForeverGoldMainFrame", UIParent, "BasicFrameTemplateWithInset")
+  local P = W.PALETTE
+  local frame = CreateFrame("Frame", "ForeverGoldMainFrame", UIParent)
   Main.frame = frame
   -- New frames start shown: hide until Toggle/Open decides.
   frame:Hide()
-  frame:SetSize(900, 500)
+  W.Box(frame, P.window, P.border)
+  frame:SetSize(Main.SIMPLE_SIZE[1], Main.SIMPLE_SIZE[2])
   frame:SetPoint("CENTER")
   frame:SetFrameStrata("HIGH")
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
   frame:SetResizable(true)
-  if frame.SetResizeBounds then
-    frame:SetResizeBounds(820, 360, 1600, 1000)
-  elseif frame.SetMinResize then
-    frame:SetMinResize(820, 360)
-  end
+  if frame.SetMinResize then frame:SetMinResize(Main.SIMPLE_SIZE[1], Main.SIMPLE_SIZE[2] - 40) end
   frame:EnableMouse(true)
   frame:RegisterForDrag("LeftButton")
   frame:SetScript("OnDragStart", frame.StartMoving)
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
   if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "ForeverGoldMainFrame") end
 
-  frame.title = W.Text(frame, "GameFontNormal", "LEFT")
-  frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -6)
+  -- Header: coin, name, gear, close; a line under it.
+  local coin = frame:CreateTexture(nil, "ARTWORK")
+  coin:SetSize(20, 20)
+  coin:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -14)
+  coin:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
+  coin:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  frame.title = W.Label(frame, 15, P.gold)
+  frame.title:SetPoint("LEFT", coin, "RIGHT", 10, 0)
   frame.title:SetText("Forever Gold")
-  frame.viewButton = W.Button(frame, L("BTN_ADVANCED"), 110, function() Main.SetAdvanced(not Main.Advanced()) end)
-  frame.viewButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -26)
-  frame.status = W.Text(frame, "GameFontHighlightSmall")
-  frame.status:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -56)
-  frame.status:SetPoint("RIGHT", frame, "RIGHT", -14, 0)
+  frame.closeButton = W.FlatButton(frame, "", 28, 28, "secondary", function() frame:Hide() end)
+  frame.closeButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -10)
+  local cross = frame.closeButton:CreateTexture(nil, "ARTWORK")
+  cross:SetSize(16, 16)
+  cross:SetPoint("CENTER")
+  cross:SetTexture("Interface\\Buttons\\UI-StopButton")
+  frame.viewButton = W.FlatButton(frame, "", 28, 28, "secondary", function() Main.SetAdvanced(not Main.Advanced()) end)
+  frame.viewButton:SetPoint("RIGHT", frame.closeButton, "LEFT", -6, 0)
+  local gear = frame.viewButton:CreateTexture(nil, "ARTWORK")
+  gear:SetSize(18, 18)
+  gear:SetPoint("CENTER")
+  gear:SetTexture("Interface\\Icons\\Trade_Engineering")
+  gear:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  frame.viewButton:SetScript("OnEnter", function(self)
+    if type(GameTooltip) ~= "table" then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText(self.tip or "")
+    GameTooltip:Show()
+  end)
+  frame.viewButton:SetScript("OnLeave", function() if type(GameTooltip) == "table" then GameTooltip:Hide() end end)
+  local rule = W.Rect(frame, P.line)
+  rule:SetHeight(1)
+  rule:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -Main.HEADER)
+  rule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -Main.HEADER)
+  frame.status = W.Label(frame, 11, P.muted)
+  frame.status:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -(Main.HEADER + 42))
+  frame.status:SetPoint("RIGHT", frame, "RIGHT", -16, 0)
 
   frame.tabs, frame.panels = {}, {}
   local previous
   for _, name in ipairs(Main.TABS) do
-    -- 8 tabs fit the minimum width (820). "Home" goes back to the simple view.
-    local tab = W.Button(frame, L("TAB_" .. name), 96, function()
+    -- 8 tabs fit the advanced width (920). "Home" goes back to the simple view.
+    local tab = W.FlatButton(frame, L("TAB_" .. name), 104, 26, "secondary", function()
       if name == "home" then Main.SetAdvanced(false) else Main.SelectTab(name) end
     end)
     if previous then
-      tab:SetPoint("LEFT", previous, "RIGHT", 4, 0)
+      tab:SetPoint("LEFT", previous, "RIGHT", 6, 0)
     else
-      tab:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -28)
+      tab:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -(Main.HEADER + 10))
     end
     frame.tabs[name] = tab
     previous = tab
     local panel = CreateFrame("Frame", nil, frame)
-    panel:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -74)
-    panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -14, 22)
+    if name == "home" then
+      -- The main page has its own margins.
+      panel:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -Main.HEADER)
+      panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    else
+      panel:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -(Main.HEADER + 62))
+      panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -16, 22)
+    end
     panel:Hide()
     frame.panels[name] = panel
   end
@@ -608,6 +649,7 @@ function Main.Ensure()
   end
 
   local grip = CreateFrame("Button", nil, frame)
+  frame.grip = grip
   grip:SetSize(16, 16)
   grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -4, 4)
   grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
@@ -616,6 +658,7 @@ function Main.Ensure()
   grip:SetScript("OnMouseUp", function() frame:StopMovingOrSizing() end)
 
   local version = W.Text(frame, "GameFontDisableSmall", "LEFT")
+  frame.footer = version
   version:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 6)
   version:SetText(L("FOOTER"))
 

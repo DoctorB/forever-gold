@@ -1855,27 +1855,27 @@ T.Case("gathering screen: skills read from the client, prices of the scan, watch
   T.NotOk(market.items["i:999:0"], "the unwatched key goes first")
 end)
 
-T.Case("main page: gathered materials are sold from the bags; sections hold at most four rows", function()
+T.Case("main page: gathered materials are sold from the bags; at most three action cards, best gain first", function()
   local app, ns = Fakes.App({})
   local outputs = ns.Core.App.CraftedOutputs()
   T.Ok(outputs[2772], "Iron Ore")
   T.Ok(outputs[4338], "Mageweave Cloth")
   T.Ok(outputs[7909], "Aquamarine")
   local Simple = ns.UI.Panels.home
-  local saved = ns.UI.Panels.todo.Model
-  ns.UI.Panels.todo.Model = function()
+  local saved = Simple.Actions
+  Simple.Actions = function()
     local actions = {}
-    for i = 1, 6 do actions[i] = { kind = i <= 5 and "sell" or "buy", text = "row " .. i, gain = 100 * i, button = "B",
-      enabled = true, run = function() end } end
-    return { actions = actions, learn = {} }
+    for i = 1, 5 do actions[i] = { title = "row " .. i, gain = 100 * (6 - i), button = "B", run = function() end } end
+    return actions
   end
-  ns.UI.Main.LastScan = function() return { t = 1 } end
+  app.ah.IsOpen = function() return true end
   local model = Simple.Model(app)
-  ns.UI.Panels.todo.Model = saved
-  T.Eq(#model.sections.sell.rows, 4)
-  T.Eq(model.sections.sell.more, 1)
-  T.Eq(model.potential, 1500, "all five sales count towards the goal")
-  T.Eq(#model.sections.earn.rows, 1)
-  T.Eq(model.sections.earn.rows[1].value, "+" .. ns.Economy.Money.Format(600))
-  T.Eq(model.sections.gather.empty, ns.L.SIMPLE_GATHER_NONE)
+  T.Eq(#model.actions, 3)
+  T.Eq(model.more, 2)
+  T.Eq(model.actions[1].gain, 500)
+  T.Eq(model.potential, 1500, "every action counts towards the goal")
+  app.ah.IsOpen = function() return false end
+  T.Eq(Simple.Model(app).potential, 0, "away from the AH nothing is promised")
+  Simple.Actions = saved
+  T.Eq(#Simple.Actions(app), 0, "nothing to do without prices")
 end)

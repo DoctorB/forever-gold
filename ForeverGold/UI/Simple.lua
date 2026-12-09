@@ -1,10 +1,12 @@
--- Simple: the main page. One screen, no tabs:
---   gold now and the goal bar (settings goalCopper, goalLabel);
---   "Sell now"        items in the bags the AH pays well for (one auction per click);
---   "Buy and earn"    AH offers and recipes that pay off (buy: one purchase per click);
---   "Worth gathering" the best materials within the character's reach.
--- Everything else (history, settings, equipment, recipes to learn) is in the
--- advanced view (UI/Main.lua, "Advanced" button).
+-- Simple: the main page, as in the design approved on 2026-12-09.
+--   Goal card: gold now, the goal (settings goalCopper, goalLabel), a bar
+--   and one sentence on what is missing.
+--   At the AH: "What to do now", at most Simple.ROWS action cards (sell from
+--   the bags, buy for a merchant, recipes that pay off), best gain first,
+--   one button each; a line with what to gather.
+--   Away from the AH: a card that sends the player to the AH and "While you
+--   play, gather" with the best materials within reach.
+-- History, full lists, equipment, settings: the gear button (UI/Main.lua).
 local _, ns = ...
 
 local W = ns.UI.Widgets
@@ -13,9 +15,12 @@ ns.UI.Panels = ns.UI.Panels or {}
 local Simple = {}
 ns.UI.Panels.home = Simple
 
-Simple.ROWS = 4 -- per section
-Simple.ROW_HEIGHT = 22
-Simple.SECTIONS = { "sell", "earn", "gather" }
+Simple.ROWS = 3 -- action cards at the AH
+Simple.GATHER_ROWS = 4 -- materials away from the AH
+Simple.PAD = 18
+Simple.CARD_HEIGHT = 54
+Simple.CARD_GAP = 8
+Simple.GATHER_HEIGHT = 44
 
 local function L(key) return ns.L[key] or key end
 local fmt = Money.Format
@@ -25,11 +30,13 @@ local function itemName(app, itemID, fallback)
   return (info and info.name) or fallback or ("#" .. tostring(itemID))
 end
 
--- Same freshness line and sales hint as the advanced "Actions" screen.
+-- Freshness line and sales hint of the advanced "Actions" screen.
 function Simple.Freshness(app) return ns.UI.Panels.todo.Freshness(app) end
 function Simple.SalesUnmeasured(app) return ns.UI.Panels.todo.SalesUnmeasured(app) end
 
--- Goal: { copper, label, have, fraction, missing } or nil.
+-- Goal ------------------------------------------------------------------------
+
+-- { copper, label, have, fraction, missing } or nil.
 function Simple.Goal(app, money)
   local settings = app.store:Settings()
   local goal = settings.goalCopper
@@ -63,52 +70,123 @@ function Simple.SetGoal(app, text)
   return true
 end
 
--- Everything the page shows. Pure apart from the services' reads.
--- { sections = { sell = { rows, more, empty }, ... }, goal, money, potential }
--- row = { text, value, valueColor?, button?, enabled?, run?, tip }
-function Simple.Model(app)
+-- The sentence under the bar.
+function Simple.GoalText(model)
+  local goal = model.goal
+  if not goal then return L("SIMPLE_GOAL_NONE") end
+  if goal.missing == 0 then return L("SIMPLE_GOAL_DONE") end
+  local text = string.format(L("SIMPLE_GOAL_MISSING"), fmt(goal.missing))
+  if (model.potential or 0) > 0 then text = text .. " " .. string.format(L("SIMPLE_GOAL_BAGS"), fmt(model.potential)) end
+  return text
+end
+
+-- Model -----------------------------------------------------------------------
+
+-- Action cards: { itemID, title, detail, gain, button, primary, enabled, run, tip }.
+function Simple.Actions(app)
+  local Home = ns.UI.Panels.todo
+  local actions = {}
   local money = app.client:Money()
-  local model = { money = money, goal = Simple.Goal(app, money), sections = {} }
-  local todo = ns.UI.Panels.todo.Model(app)
-  local sell, earn = { rows = {} }, { rows = {} }
-  local potential = 0
-  for _, action in ipairs(todo.actions) do
-    local row = { text = action.text, value = (action.kind == "sell" and "" or "+") .. fmt(action.gain),
-      button = action.button, enabled = action.enabled, run = action.run, tip = action.tip }
-    if action.kind == "sell" then
-      sell.rows[#sell.rows + 1] = row
-      potential = potential + (action.gain or 0)
-    else
-      earn.rows[#earn.rows + 1] = row
-    end
+  local settings = app.store:Settings()
+  -- Sell from the bags: one auction per click.
+  local selling = app.selling
+  local plan = selling.plan or selling:Plan()
+  local blocked = selling:Blocked()
+  for _, lot in ipairs(plan.lots) do
+    local detail = lot.lowest and string.format(L("SIMPLE_SELL_DETAIL"), fmt(lot.unitPrice))
+      or string.format(L("SIMPLE_SELL_DETAIL_ALONE"), fmt(lot.unitPrice))
+    actions[#actions + 1] = {
+      itemID = lot.itemID, title = string.format(L("SIMPLE_SELL_TITLE"), lot.quantity, lot.name or itemName(app, lot.itemID)),
+      detail = detail, gain = lot.expected or 0, primary = true,
+      button = blocked == "waiting" and L("SIMPLE_BTN_WAIT") or L("SIMPLE_BTN_SELL"), enabled = blocked == nil,
+      tip = { lot.name or "?", string.format(L("SELL_TIP_PRICE"), fmt(lot.unitPrice),
+        lot.lowest and fmt(lot.lowest) or L("SELL_TIP_NO_LISTING")),
+        string.format(L("SELL_TIP_GET"), fmt(lot.net), fmt(lot.deposit or 0), fmt(lot.merchant)) },
+      run = Home.SellRun(selling, lot),
+    }
   end
-  model.potential = potential
-  local scanned = ns.UI.Main.LastScan(app) ~= nil
-  sell.empty = L(scanned and "SIMPLE_SELL_NONE" or "SIMPLE_NO_PRICES")
-  earn.empty = L(scanned and "SIMPLE_EARN_NONE" or "SIMPLE_NO_PRICES")
-  local gather = { rows = {} }
-  for _, row in ipairs(app:GatheringRows()) do
-    if row.can then
-      local how = L("SIMPLE_GATHER_SELL")
-      if row.best == "smelt" then how = string.format(L("SIMPLE_GATHER_SMELT"), itemName(app, row.smeltInto)) end
-      local tip = ns.UI.Panels.gather.Rows(app, { row })[1].tip
-      gather.rows[#gather.rows + 1] = {
-        text = itemName(app, row.itemID) .. "  " .. W.Color(how, row.best == "smelt" and W.EMERALD or W.MUTED),
-        value = string.format(L("SIMPLE_EACH"), fmt(row.value)), valueColor = W.GOLD, tip = tip,
+  -- Buy on the AH, sell to a merchant: the first click asks, the second buys.
+  local results = app.opportunities.results
+  if results and not results.demo then
+    for _, opportunity in ipairs(ns.Services.Batch.Queue(results.list, app.opportunities.stale)) do
+      local label, enabled, state = Home.BuyButton(app, opportunity, money)
+      if state == "start" or state == "closed" then label = L("SIMPLE_BTN_BUY") end
+      local tip = ns.UI.Main.RowTooltip(opportunity)
+      actions[#actions + 1] = {
+        itemID = opportunity.itemID,
+        title = string.format(L("SIMPLE_BUY_TITLE"), opportunity.quantity, opportunity.name or itemName(app, opportunity.itemID)),
+        detail = string.format(L("SIMPLE_BUY_DETAIL"), fmt(opportunity.cost), fmt(opportunity.revenuePrudent or 0)),
+        gain = opportunity.profit or 0, button = label, enabled = enabled, tip = tip,
+        run = Home.BuyRun(app, opportunity, state, settings.maxPurchase),
       }
     end
   end
-  gather.empty = L(scanned and "SIMPLE_GATHER_NONE" or "SIMPLE_NO_PRICES")
-  for name, section in pairs({ sell = sell, earn = earn, gather = gather }) do
-    section.more = math.max(0, #section.rows - Simple.ROWS)
-    while #section.rows > Simple.ROWS do table.remove(section.rows) end
-    model.sections[name] = section
+  -- Known recipes that pay off (details in the advanced Crafting tab).
+  local crafting = results and not results.demo and (results.crafting or app.lastCrafting) or nil
+  for _, row in ipairs(crafting and crafting.learned or {}) do
+    local run = row.run
+    if run and (run.profit or 0) > 0 then
+      local made = itemName(app, row.outputItemID, row.name)
+      actions[#actions + 1] = {
+        itemID = row.outputItemID,
+        title = string.format(L("SIMPLE_CRAFT_TITLE"), run.crafts * (row.quantity or 1), made),
+        detail = string.format(L("SIMPLE_CRAFT_DETAIL"), fmt(run.spend or run.cost or 0), fmt(run.revenue or 0)),
+        gain = run.profit, button = L("SIMPLE_BTN_HOW"), enabled = true,
+        tip = ns.UI.Panels.professions.Rows(app, { row })[1].tip,
+        run = function() ns.UI.Main.SetAdvanced(true, "professions") end,
+      }
+    end
   end
-  if not app.ah:IsOpen() and not scanned then model.hint = L("SIMPLE_OPEN_AH") end
+  table.sort(actions, function(a, b) return a.gain > b.gain end)
+  return actions
+end
+
+-- Gathering rows within reach, then the next one out of reach.
+function Simple.Gathering(app, limit)
+  local rows, next = {}, nil
+  for _, row in ipairs(app:GatheringRows()) do
+    if row.can then
+      if #rows < limit then rows[#rows + 1] = row end
+    elseif not next then
+      next = row
+    end
+  end
+  if next and #rows < limit then rows[#rows + 1] = next end
+  return rows
+end
+
+function Simple.Model(app)
+  local money = app.client:Money()
+  local atAH = app.ah:IsOpen()
+  local model = { money = money, goal = Simple.Goal(app, money), atAH = atAH }
+  local actions = Simple.Actions(app)
+  local potential = 0
+  for _, action in ipairs(actions) do potential = potential + (action.gain or 0) end
+  model.potential = atAH and potential or 0
+  model.more = math.max(0, #actions - Simple.ROWS)
+  while #actions > Simple.ROWS do table.remove(actions) end
+  model.actions = actions
+  model.gather = Simple.Gathering(app, atAH and 3 or Simple.GATHER_ROWS)
+  local scan = ns.UI.Main.LastScan(app)
+  model.scanned = scan ~= nil
+  model.age = scan and ns.UI.Main.Age(app.clock() - scan.t) or nil
   return model
 end
 
--- Layout --------------------------------------------------------------------
+-- Words for one gathering row: name, advice, advice color.
+function Simple.GatherWords(app, row)
+  local P = W.PALETTE
+  if not row.can then
+    local source = row.kind == "cloth" and string.format(L("SIMPLE_AT_LEVEL"), row.low)
+      or string.format(L("SIMPLE_AT_SKILL"), L("GATHER_PROF_" .. row.kind), row.skill, row.missing)
+    return itemName(app, row.itemID), source, P.dim
+  end
+  if row.best == "smelt" then return itemName(app, row.itemID), L("SIMPLE_SMELT"), P.green end
+  if row.kind == "cloth" then return itemName(app, row.itemID), L("SIMPLE_FROM_HUMANOIDS"), P.muted end
+  return itemName(app, row.itemID), L("SIMPLE_SELL_AS_IS"), P.muted
+end
+
+-- Layout ----------------------------------------------------------------------
 
 local function showTip(owner, lines)
   if not lines or type(GameTooltip) ~= "table" then return end
@@ -121,73 +199,172 @@ end
 
 local function hideTip() if type(GameTooltip) == "table" then GameTooltip:Hide() end end
 
-local function newRow(panel)
-  local row = CreateFrame("Frame", nil, panel)
-  row:SetHeight(Simple.ROW_HEIGHT)
+local function card(parent)
+  return W.Box(CreateFrame("Frame", nil, parent))
+end
+
+local function newAction(panel)
+  local P = W.PALETTE
+  local row = card(panel)
+  row:SetHeight(Simple.CARD_HEIGHT)
   row:EnableMouse(true)
-  local highlight = row:CreateTexture(nil, "HIGHLIGHT")
-  highlight:SetAllPoints()
-  highlight:SetColorTexture(1, 0.82, 0.2, 0.08)
-  row.text = W.Text(row, "GameFontHighlight")
-  row.text:SetPoint("LEFT", row, "LEFT", 8, 0)
-  row.value = W.Text(row, "GameFontNormal", "RIGHT")
-  row.value:SetWidth(110)
-  row.button = W.Button(row, "", 120, function() if row.item and row.item.run then row.item.run() Simple.RefreshNow() end end)
-  row.button:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-  row.value:SetPoint("RIGHT", row, "RIGHT", -128, 0)
-  row.text:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
+  row.icon = W.Icon(row, 32)
+  row.icon:SetPoint("LEFT", row, "LEFT", 12, 0)
+  local function click() if row.item and row.item.run then row.item.run() Simple.RefreshNow() end end
+  row.button = W.FlatButton(row, "", 120, 30, "primary", click)
+  row.button:SetPoint("RIGHT", row, "RIGHT", -12, 0)
+  row.secondary = W.FlatButton(row, "", 120, 30, "secondary", click)
+  row.secondary:SetPoint("RIGHT", row, "RIGHT", -12, 0)
+  row.gain = W.Label(row, 14, P.green, "RIGHT")
+  row.gain:SetWidth(90)
+  row.gain:SetPoint("RIGHT", row, "RIGHT", -144, 0)
+  row.title = W.Label(row, 13, P.text)
+  row.title:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 12, -1)
+  row.title:SetPoint("RIGHT", row.gain, "LEFT", -8, 0)
+  row.detail = W.Label(row, 11, P.muted)
+  row.detail:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 12, 1)
+  row.detail:SetPoint("RIGHT", row.gain, "LEFT", -8, 0)
   row:SetScript("OnEnter", function() showTip(row, row.item and row.item.tip) end)
   row:SetScript("OnLeave", hideTip)
   return row
 end
 
-function Simple.Build(panel)
-  panel.money = W.Text(panel, "GameFontNormalLarge")
-  panel.money:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-  -- Goal bar right of the gold; a click on "Goal" edits it.
-  panel.bar = CreateFrame("StatusBar", nil, panel)
-  panel.bar:SetSize(260, 14)
-  panel.bar:SetPoint("TOPLEFT", panel, "TOPLEFT", 200, -3)
-  panel.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-  panel.bar:SetStatusBarColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
-  panel.bar:SetMinMaxValues(0, 1)
-  local back = panel.bar:CreateTexture(nil, "BACKGROUND")
-  back:SetAllPoints()
-  back:SetColorTexture(0, 0, 0, 0.5)
-  panel.goalText = W.Text(panel, "GameFontHighlightSmall")
-  panel.goalButton = W.Button(panel, L("SIMPLE_GOAL_BTN"), 90, function() Simple.EditGoal(panel) end)
-  panel.goalButton:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -124, 0)
-  panel.goalEdit = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
-  panel.goalEdit:SetSize(200, 20)
-  panel.goalEdit:SetPoint("TOPLEFT", panel, "TOPLEFT", 206, 0)
-  panel.goalEdit:SetAutoFocus(false)
-  panel.goalEdit:SetScript("OnEnterPressed", function(box)
+local function newGatherRow(panel)
+  local P = W.PALETTE
+  local row = CreateFrame("Frame", nil, panel)
+  row:SetHeight(Simple.GATHER_HEIGHT)
+  row:EnableMouse(true)
+  row.icon = W.Icon(row, 28)
+  row.icon:SetPoint("LEFT", row, "LEFT", 4, 0)
+  row.price = W.Label(row, 13, P.gold, "RIGHT")
+  row.price:SetWidth(120)
+  row.price:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+  row.advice = W.Label(row, 11, P.muted)
+  row.advice:SetWidth(170)
+  row.advice:SetPoint("RIGHT", row.price, "LEFT", -12, 0)
+  row.name = W.Label(row, 13, P.text)
+  row.name:SetPoint("LEFT", row.icon, "RIGHT", 12, 0)
+  row.name:SetPoint("RIGHT", row.advice, "LEFT", -8, 0)
+  row.line = W.Rect(row, P.line)
+  row.line:SetHeight(1)
+  row.line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+  row.line:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
+  row:SetScript("OnEnter", function() showTip(row, row.tip) end)
+  row:SetScript("OnLeave", hideTip)
+  return row
+end
+
+local function buildGoal(panel)
+  local P = W.PALETTE
+  local goal = card(panel)
+  goal:SetPoint("TOPLEFT", panel, "TOPLEFT", Simple.PAD, -Simple.PAD)
+  goal:SetPoint("RIGHT", panel, "RIGHT", -Simple.PAD, 0)
+  goal:SetHeight(116)
+  panel.goal = goal
+  goal.label = W.Label(goal, 11, P.muted)
+  goal.label:SetPoint("TOPLEFT", goal, "TOPLEFT", 18, -16)
+  goal.edit = W.FlatButton(goal, L("SIMPLE_GOAL_EDIT"), 90, 16, "link", function() Simple.EditGoal(panel) end)
+  goal.edit:SetPoint("TOPRIGHT", goal, "TOPRIGHT", -18, -14)
+  goal.input = CreateFrame("EditBox", nil, goal, "InputBoxTemplate")
+  goal.input:SetSize(220, 20)
+  goal.input:SetPoint("TOPLEFT", goal, "TOPLEFT", 24, -10)
+  goal.input:SetAutoFocus(false)
+  goal.input:SetScript("OnEnterPressed", function(box)
     if not Simple.SetGoal(ns.app, box:GetText()) then ns.Print(L("SIMPLE_GOAL_USAGE")) end
     box:ClearFocus()
     box:Hide()
     Simple.RefreshNow()
   end)
-  panel.goalEdit:SetScript("OnEscapePressed", function(box) box:ClearFocus() box:Hide() end)
-  panel.goalEdit:Hide()
-  panel.fresh = W.Text(panel, "GameFontHighlightSmall")
-  panel.fresh:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -26)
-  panel.fresh:SetPoint("RIGHT", panel, "RIGHT", -150, 0)
-  panel.scan = W.Button(panel, L("BTN_SCAN"), 140, function()
+  goal.input:SetScript("OnEscapePressed", function(box) box:ClearFocus() box:Hide() Simple.RefreshNow() end)
+  goal.input:Hide()
+  goal.hint = W.Label(goal, 11, P.muted)
+  goal.hint:SetPoint("LEFT", goal.input, "RIGHT", 10, 0)
+  goal.money = W.Label(goal, 24, P.gold)
+  goal.money:SetPoint("TOPLEFT", goal, "TOPLEFT", 18, -34)
+  goal.target = W.Label(goal, 14, P.muted)
+  goal.target:SetPoint("BOTTOMLEFT", goal.money, "BOTTOMRIGHT", 8, 2)
+  goal.track = W.Rect(goal, P.track)
+  goal.track:SetHeight(8)
+  goal.track:SetPoint("TOPLEFT", goal, "TOPLEFT", 18, -72)
+  goal.track:SetPoint("RIGHT", goal, "RIGHT", -18, 0)
+  goal.fill = W.Rect(goal, P.gold, "OVERLAY")
+  goal.fill:SetHeight(8)
+  goal.fill:SetPoint("TOPLEFT", goal.track, "TOPLEFT", 0, 0)
+  goal.line = W.Label(goal, 12, P.soft)
+  goal.line:SetPoint("TOPLEFT", goal, "TOPLEFT", 18, -90)
+  goal.line:SetPoint("RIGHT", goal, "RIGHT", -18, 0)
+  -- The bar's length follows the card's width (known only after layout).
+  goal:SetScript("OnSizeChanged", function(self, width) Simple.SizeFill(self, width) end)
+  return goal
+end
+
+local function buildAH(panel, goal)
+  local P = W.PALETTE
+  panel.heading = W.Label(panel, 14, P.text)
+  panel.heading:SetPoint("TOPLEFT", goal, "BOTTOMLEFT", 0, -16)
+  panel.heading:SetText(L("SIMPLE_NOW_TITLE"))
+  panel.fresh = W.Label(panel, 11, P.muted, "RIGHT")
+  panel.fresh:SetPoint("TOPRIGHT", goal, "BOTTOMRIGHT", 0, -18)
+  panel.scan = W.FlatButton(panel, L("SIMPLE_BTN_SCAN"), 120, 22, "secondary", function()
     ns.UI.Main.demoResults = nil
     ns.UI.Feedback.StartScan(ns.app)
     Simple.RefreshNow()
   end)
-  panel.scan:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -22)
-  panel.titles, panel.rows, panel.empty, panel.more = {}, {}, {}, {}
-  for _, name in ipairs(Simple.SECTIONS) do
-    local title = W.Text(panel, "GameFontNormal")
-    title:SetText(L("SIMPLE_TITLE_" .. name))
-    panel.titles[name] = title
-    panel.rows[name] = {}
-    for index = 1, Simple.ROWS do panel.rows[name][index] = newRow(panel) end
-    panel.empty[name] = W.Text(panel, "GameFontDisable")
-    panel.more[name] = W.Text(panel, "GameFontDisableSmall", "RIGHT")
+  panel.scan:SetPoint("TOPRIGHT", goal, "BOTTOMRIGHT", 0, -12)
+  panel.cards = {}
+  for index = 1, Simple.ROWS do
+    local row = newAction(panel)
+    row:SetPoint("TOPLEFT", goal, "BOTTOMLEFT", 0, -42 - (index - 1) * (Simple.CARD_HEIGHT + Simple.CARD_GAP))
+    row:SetPoint("RIGHT", goal, "RIGHT", 0, 0)
+    panel.cards[index] = row
   end
+  panel.empty = card(panel)
+  panel.empty:SetPoint("TOPLEFT", goal, "BOTTOMLEFT", 0, -42)
+  panel.empty:SetPoint("RIGHT", goal, "RIGHT", 0, 0)
+  panel.empty:SetHeight(Simple.CARD_HEIGHT)
+  panel.empty.text = W.Label(panel.empty, 12, P.muted)
+  panel.empty.text:SetPoint("LEFT", panel.empty, "LEFT", 16, 0)
+  panel.empty.text:SetPoint("RIGHT", panel.empty, "RIGHT", -16, 0)
+  panel.more = W.FlatButton(panel, "", 200, 18, "link", function() ns.UI.Main.SetAdvanced(true, "todo") end)
+  panel.tip = W.Box(CreateFrame("Frame", nil, panel), { 0.09, 0.098, 0.114 }, P.border)
+  panel.tip:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", Simple.PAD, 16)
+  panel.tip:SetPoint("RIGHT", panel, "RIGHT", -Simple.PAD, 0)
+  panel.tip:SetHeight(40)
+  panel.tip.text = W.Label(panel.tip, 12, P.soft)
+  panel.tip.text:SetPoint("LEFT", panel.tip, "LEFT", 14, 0)
+  panel.tip.text:SetPoint("RIGHT", panel.tip, "RIGHT", -14, 0)
+end
+
+local function buildAway(panel, goal)
+  local P = W.PALETTE
+  panel.away = card(panel)
+  panel.away:SetPoint("TOPLEFT", goal, "BOTTOMLEFT", 0, -16)
+  panel.away:SetPoint("RIGHT", goal, "RIGHT", 0, 0)
+  panel.away:SetHeight(64)
+  panel.away.title = W.Label(panel.away, 13, P.text)
+  panel.away.title:SetPoint("TOPLEFT", panel.away, "TOPLEFT", 18, -15)
+  panel.away.title:SetText(L("SIMPLE_GO_AH"))
+  panel.away.detail = W.Label(panel.away, 11, P.muted)
+  panel.away.detail:SetPoint("TOPLEFT", panel.away.title, "BOTTOMLEFT", 0, -5)
+  panel.away.detail:SetPoint("RIGHT", panel.away, "RIGHT", -18, 0)
+  panel.gatherTitle = W.Label(panel, 14, P.text)
+  panel.gatherTitle:SetPoint("TOPLEFT", panel.away, "BOTTOMLEFT", 0, -18)
+  panel.gatherTitle:SetText(L("SIMPLE_GATHER_TITLE"))
+  panel.gather = {}
+  for index = 1, Simple.GATHER_ROWS do
+    local row = newGatherRow(panel)
+    row:SetPoint("TOPLEFT", panel.gatherTitle, "BOTTOMLEFT", 0, -6 - (index - 1) * Simple.GATHER_HEIGHT)
+    row:SetPoint("RIGHT", goal, "RIGHT", 0, 0)
+    panel.gather[index] = row
+  end
+  panel.gatherEmpty = W.Label(panel, 12, P.muted)
+  panel.gatherEmpty:SetPoint("TOPLEFT", panel.gatherTitle, "BOTTOMLEFT", 0, -12)
+end
+
+function Simple.Build(panel)
+  local goal = buildGoal(panel)
+  buildAH(panel, goal)
+  buildAway(panel, goal)
   if ns.app and ns.app.bus then
     local function refresh() ns.UI.Main.RefreshPanel("home") end
     for _, topic in ipairs({ "crafting.updated", "selling.updated", "purchase.state", "batch.state",
@@ -203,93 +380,150 @@ function Simple.EditGoal(panel)
   if settings.goalCopper then
     current = tostring(math.floor(settings.goalCopper / 10000)) .. (settings.goalLabel and (" " .. settings.goalLabel) or "")
   end
-  panel.goalEdit:SetText(current)
-  panel.goalEdit:Show()
-  panel.goalEdit:SetFocus()
+  local goal = panel.goal
+  goal.label:Hide()
+  goal.edit:Hide()
+  goal.input:SetText(current)
+  goal.input:Show()
+  goal.hint:SetText(L("SIMPLE_GOAL_HINT"))
+  goal.hint:Show()
+  goal.input:SetFocus()
 end
 
 function Simple.RefreshNow() ns.UI.Main.RefreshPanel("home") end
 
--- The goal line: "56g 12s of 100g (Riding): 43g 88s to go".
-function Simple.GoalText(model)
-  local goal = model.goal
-  if not goal then return L("SIMPLE_GOAL_NONE") end
-  local name = goal.label and (" " .. goal.label) or ""
-  if goal.missing == 0 then return string.format(L("SIMPLE_GOAL_DONE"), fmt(goal.copper), name) end
-  local text = string.format(L("SIMPLE_GOAL_MISSING"), fmt(goal.copper), name, fmt(goal.missing))
-  if (model.potential or 0) > 0 then text = text .. "  " .. string.format(L("SIMPLE_GOAL_BAGS"), fmt(model.potential)) end
-  return text
+function Simple.SizeFill(goal, width)
+  local inner = (width or 0) - 36
+  if inner > 0 then goal.fill:SetWidth(math.max(1, inner * (goal.fraction or 0))) end
+end
+
+local function show(region, on) if on then region:Show() else region:Hide() end end
+
+local function refreshGoal(panel, model)
+  local goal = panel.goal
+  local data = model.goal
+  local editing = goal.input:IsShown()
+  show(goal.label, not editing)
+  show(goal.edit, not editing)
+  show(goal.hint, editing)
+  if data then
+    goal.label:SetText(data.label and string.format(L("SIMPLE_GOAL_LABEL"), data.label:upper()) or L("SIMPLE_GOAL_LABEL_PLAIN"))
+    goal.edit:SetLabel(L("SIMPLE_GOAL_EDIT"))
+    goal.target:SetText(string.format(L("SIMPLE_GOAL_OF"), fmt(data.copper)))
+    goal.target:Show()
+    goal.track:Show()
+    goal.fraction = data.fraction
+    Simple.SizeFill(goal, goal:GetWidth())
+    show(goal.fill, data.fraction > 0)
+  else
+    goal.label:SetText(L("SIMPLE_YOUR_GOLD"))
+    goal.edit:SetLabel(L("SIMPLE_GOAL_SET"))
+    goal.target:Hide()
+    goal.track:Hide()
+    goal.fill:Hide()
+  end
+  goal.money:SetText(model.money and fmt(model.money) or "-")
+  goal.line:SetText(Simple.GoalText(model))
+end
+
+local function refreshAH(panel, model, app)
+  local P = W.PALETTE
+  local scanning = ns.UI.Main.progress or (app.scanner and app.scanner:IsActive())
+  local kind = app.autoScan and app.autoScan:Status()
+  local canScan = not scanning and (app.scanner:Wait() or 0) <= 0 and kind == "off"
+  show(panel.scan, canScan)
+  if scanning then
+    panel.fresh:SetText(Simple.Freshness(app))
+  elseif model.age then
+    panel.fresh:SetText(string.format(L("SIMPLE_PRICES_AGE"), model.age))
+  else
+    panel.fresh:SetText(L("SIMPLE_PRICES_NONE"))
+  end
+  show(panel.fresh, not canScan)
+  for index, row in ipairs(panel.cards) do
+    local item = model.actions[index]
+    row.item = item
+    if item then
+      row.icon:SetItem(item.itemID and app.client:ItemIcon(item.itemID))
+      row.title:SetText(item.title)
+      row.detail:SetText(item.detail or "")
+      row.gain:SetText("+" .. fmt(item.gain))
+      local button = item.primary and row.button or row.secondary
+      show(row.button, item.primary)
+      show(row.secondary, not item.primary)
+      button:SetLabel(item.button)
+      button:SetActive(item.enabled ~= false)
+      row:Show()
+    else
+      row:Hide()
+    end
+  end
+  local none = #model.actions == 0
+  show(panel.empty, none)
+  if none then
+    panel.empty.text:SetText(L(scanning and "SIMPLE_READING" or (model.scanned and "SIMPLE_NOTHING" or "SIMPLE_NO_PRICES")))
+  end
+  local shown = math.max(#model.actions, 1)
+  panel.more:ClearAllPoints()
+  panel.more:SetPoint("TOPRIGHT", panel.goal, "BOTTOMRIGHT", 0, -42 - shown * (Simple.CARD_HEIGHT + Simple.CARD_GAP) + 2)
+  panel.more:SetLabel(model.more > 0 and string.format(L("SIMPLE_MORE"), model.more) or "")
+  show(panel.more, model.more > 0)
+  local parts = {}
+  for _, row in ipairs(model.gather) do
+    if row.can then
+      local name = Simple.GatherWords(app, row)
+      parts[#parts + 1] = W.Color(name, P.text) .. " " .. (row.best == "smelt" and (L("SIMPLE_TIP_SMELT") .. " ") or "")
+        .. fmt(row.value)
+    end
+  end
+  show(panel.tip, #parts > 0)
+  panel.tip.text:SetText(string.format(L("SIMPLE_TIP_LINE"), table.concat(parts, "  ·  ")))
+end
+
+local function refreshAway(panel, model, app)
+  local P = W.PALETTE
+  panel.away.detail:SetText(model.age and string.format(L("SIMPLE_GO_AH_DETAIL"), model.age) or L("SIMPLE_GO_AH_FIRST"))
+  for index, row in ipairs(panel.gather) do
+    local data = model.gather[index]
+    if data then
+      local name, advice, color = Simple.GatherWords(app, data)
+      row.icon:SetItem(app.client:ItemIcon(data.itemID))
+      row.name:SetText(name)
+      row.advice:SetText(advice)
+      row.advice:SetTextColor(color[1], color[2], color[3])
+      row.price:SetText(string.format(L("SIMPLE_EACH"), fmt(data.value)))
+      local text, price = data.can and P.text or P.dim, data.can and P.gold or P.dim
+      row.name:SetTextColor(text[1], text[2], text[3])
+      row.price:SetTextColor(price[1], price[2], price[3])
+      row.tip = ns.UI.Panels.gather.Rows(app, { data })[1].tip
+      show(row.line, index < #model.gather)
+      row:Show()
+    else
+      row:Hide()
+    end
+  end
+  show(panel.gatherEmpty, #model.gather == 0)
+  panel.gatherEmpty:SetText(L("SIMPLE_GATHER_NONE"))
 end
 
 function Simple.Refresh(panel)
   local app = ns.app
   local model = Simple.Model(app)
-  panel.money:SetText(model.money and string.format(L("SIMPLE_MONEY"), fmt(model.money)) or "")
-  if model.goal then
-    panel.bar:SetValue(model.goal.fraction)
-    panel.bar:Show()
-  else
-    panel.bar:Hide()
+  panel.model = model
+  refreshGoal(panel, model)
+  local atAH = model.atAH
+  for _, region in ipairs({ panel.heading, panel.fresh, panel.scan, panel.empty, panel.more, panel.tip }) do
+    show(region, atAH and region:IsShown())
   end
-  panel.goalText:SetText(Simple.GoalText(model))
-  panel.goalText:ClearAllPoints()
-  if model.goal then
-    panel.goalText:SetPoint("LEFT", panel.bar, "RIGHT", 8, 0)
+  for _, row in ipairs(panel.cards) do if not atAH then row:Hide() end end
+  show(panel.heading, atAH)
+  show(panel.away, not atAH)
+  show(panel.gatherTitle, not atAH)
+  if atAH then
+    for _, row in ipairs(panel.gather) do row:Hide() end
+    panel.gatherEmpty:Hide()
+    refreshAH(panel, model, app)
   else
-    panel.goalText:SetPoint("TOPLEFT", panel, "TOPLEFT", 200, -3)
-  end
-  panel.goalText:SetPoint("RIGHT", panel.goalButton, "LEFT", -6, 0)
-  panel.fresh:SetText(model.hint or Simple.Freshness(app))
-  local wait = app.scanner:Wait() or 0
-  local active = app.scanner:IsActive()
-  panel.scan:SetEnabled(app.ah:IsOpen() and not active and wait <= 0)
-  panel.scan:SetText(active and L("BTN_SCANNING")
-    or (wait > 0 and string.format(L("BTN_SCAN_WAIT"), ns.UI.Main.Wait(wait))) or L("BTN_SCAN"))
-  local top = -52
-  for _, name in ipairs(Simple.SECTIONS) do
-    local section = model.sections[name]
-    local title = panel.titles[name]
-    title:ClearAllPoints()
-    title:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, top)
-    top = top - 18
-    local more = panel.more[name]
-    more:ClearAllPoints()
-    more:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, top + 16)
-    more:SetText(section.more > 0 and string.format(L("SIMPLE_MORE"), section.more) or "")
-    local empty = panel.empty[name]
-    empty:ClearAllPoints()
-    empty:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, top - 4)
-    if #section.rows == 0 then
-      empty:SetText(section.empty)
-      empty:Show()
-      top = top - Simple.ROW_HEIGHT
-    else
-      empty:Hide()
-    end
-    for index, row in ipairs(panel.rows[name]) do
-      local item = section.rows[index]
-      row.item = item
-      if item then
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, top)
-        row:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
-        row.text:SetText(item.text)
-        row.value:SetText(item.value or "")
-        local color = item.valueColor or W.EMERALD
-        row.value:SetTextColor(color[1], color[2], color[3])
-        if item.button then
-          row.button:SetText(item.button)
-          row.button:SetEnabled(item.enabled ~= false)
-          row.button:Show()
-        else
-          row.button:Hide()
-        end
-        row:Show()
-        top = top - Simple.ROW_HEIGHT
-      else
-        row:Hide()
-      end
-    end
-    top = top - 10
+    refreshAway(panel, model, app)
   end
 end

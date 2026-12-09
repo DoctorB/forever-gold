@@ -84,3 +84,109 @@ end
 function W.Color(text, rgb)
   return string.format("|cff%02x%02x%02x%s|r", rgb[1] * 255, rgb[2] * 255, rgb[3] * 255, text)
 end
+
+-- Flat style of the main window (design approved 2026-12-09): dark panels
+-- with a 1 px border, one gold accent, green for gains, grey for notes.
+W.PALETTE = {
+  window = { 0.082, 0.090, 0.106 }, card = { 0.106, 0.118, 0.137 }, border = { 0.169, 0.184, 0.212 },
+  line = { 0.137, 0.149, 0.173 }, track = { 0.165, 0.180, 0.208 }, text = { 0.91, 0.90, 0.88 },
+  soft = { 0.765, 0.776, 0.800 }, muted = { 0.608, 0.627, 0.659 }, dim = { 0.49, 0.51, 0.54 },
+  gold = { 0.886, 0.706, 0.298 }, goldDark = { 0.78, 0.60, 0.20 }, ink = { 0.10, 0.08, 0.02 },
+  green = { 0.435, 0.812, 0.592 }, button = { 0.149, 0.165, 0.192 }, buttonBorder = { 0.227, 0.247, 0.282 },
+}
+
+local function rgb(texture, color, alpha)
+  texture:SetColorTexture(color[1], color[2], color[3], alpha or 1)
+end
+
+-- Background and 1 px border on a frame (no template: drawn with plain textures).
+function W.Box(frame, background, border)
+  local P = W.PALETTE
+  frame.bg = frame:CreateTexture(nil, "BACKGROUND")
+  frame.bg:SetAllPoints()
+  rgb(frame.bg, background or P.card)
+  frame.edges = {}
+  local color = border or P.border
+  for index, side in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
+    { "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
+    local edge = frame:CreateTexture(nil, "BORDER")
+    edge:SetPoint(side[1], frame, side[1], 0, 0)
+    edge:SetPoint(side[2], frame, side[2], 0, 0)
+    if side[3] then edge:SetWidth(side[3]) else edge:SetHeight(side[4]) end
+    rgb(edge, color)
+    frame.edges[index] = edge
+  end
+  return frame
+end
+
+-- A plain colored rectangle (bars, separators).
+function W.Rect(parent, color, layer)
+  local texture = parent:CreateTexture(nil, layer or "ARTWORK")
+  rgb(texture, color)
+  return texture
+end
+
+-- Text at a given size and color in the game's font.
+function W.Label(parent, size, color, justify)
+  local text = W.Text(parent, "GameFontHighlight", justify)
+  if text.GetFont then
+    local file, _, flags = text:GetFont()
+    if file then text:SetFont(file, size or 12, flags) end
+  end
+  local c = color or W.PALETTE.text
+  text:SetTextColor(c[1], c[2], c[3])
+  return text
+end
+
+-- Flat button. kind: "primary" (gold), "secondary" (grey), "link" (text only).
+function W.FlatButton(parent, label, width, height, kind, onClick)
+  local P = W.PALETTE
+  local button = CreateFrame("Button", nil, parent)
+  button:SetSize(width or 110, height or 30)
+  button.kind = kind or "secondary"
+  if button.kind ~= "link" then
+    W.Box(button, button.kind == "primary" and P.gold or P.button,
+      button.kind == "primary" and P.goldDark or P.buttonBorder)
+    local hover = button:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints()
+    hover:SetColorTexture(1, 1, 1, 0.08)
+  end
+  local textColor = button.kind == "primary" and P.ink or (button.kind == "link" and P.muted or P.text)
+  button.label = W.Label(button, button.kind == "link" and 11 or 12, textColor,
+    button.kind == "link" and "RIGHT" or "CENTER")
+  button.label:SetPoint("CENTER", button, "CENTER", 0, 0)
+  if button.kind == "link" then
+    button.label:ClearAllPoints()
+    button.label:SetPoint("RIGHT", button, "RIGHT", 0, 0)
+  end
+  button.label:SetText(label or "")
+  function button.SetLabel(self, text) self.label:SetText(text or "") end
+  function button.SetActive(self, on)
+    self:SetEnabled(on and true or false)
+    self:SetAlpha(on and 1 or 0.45)
+  end
+  button:SetScript("OnClick", function() if onClick then onClick(button) end end)
+  return button
+end
+
+-- Item icon with a thin frame; SetItem(texture or nil) shows a grey square
+-- when the client gives no icon.
+function W.Icon(parent, size)
+  local P = W.PALETTE
+  local holder = CreateFrame("Frame", nil, parent)
+  holder:SetSize(size or 32, size or 32)
+  W.Box(holder, P.track, P.buttonBorder)
+  holder.texture = holder:CreateTexture(nil, "ARTWORK")
+  holder.texture:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
+  holder.texture:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -1, 1)
+  holder.texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  function holder.SetItem(self, texture)
+    if texture then
+      self.texture:SetTexture(texture)
+      self.texture:Show()
+    else
+      self.texture:Hide()
+    end
+  end
+  return holder
+end

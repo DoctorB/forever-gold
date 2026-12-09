@@ -493,15 +493,16 @@ T.Case("the window opens on the simple 'To do' screen; Advanced shows the tabs",
     T.Ok(frame.panels.home:IsShown(), "To do screen shown")
     T.NotOk(frame.tabs.opportunities:IsShown(), "no tab bar in the simple view")
     T.NotOk(frame.status:IsShown(), "no technical status line")
-    T.Eq(frame.viewButton:GetText(), ns.L.BTN_ADVANCED)
+    T.Eq(frame.viewButton.tip, ns.L.BTN_ADVANCED, "the gear opens the advanced view")
     local home = frame.panels.home
-    T.Ok(home.fresh:GetText():find("Open the auction house", 1, true), home.fresh:GetText())
-    T.Eq(home.titles.sell:GetText(), ns.L.SIMPLE_TITLE_sell, "three sections")
-    T.Ok(home.empty.earn:GetText():find("open the auction house", 1, true), home.empty.earn:GetText())
-    T.Ok(home.goalText:GetText():find("Goal", 1, true), "goal invitation")
+    T.Ok(home.away:IsShown(), "away from the AH: the card that sends there")
+    T.Eq(home.away.title:GetText(), ns.L.SIMPLE_GO_AH)
+    T.NotOk(home.heading:IsShown(), "no action list away from the AH")
+    T.Eq(home.goal.line:GetText(), ns.L.SIMPLE_GOAL_NONE, "goal invitation")
+    T.Eq(home.goal.label:GetText(), ns.L.SIMPLE_YOUR_GOLD)
     frame.viewButton.scripts.OnClick()
     T.Ok(frame.tabs.opportunities:IsShown(), "tabs in the advanced view")
-    T.NotOk(frame.viewButton:IsShown(), "no button over the last tab")
+    T.Eq(frame.viewButton.tip, ns.L.BTN_SIMPLE_VIEW, "the gear leads back")
     T.Eq(ns.app.store:Settings().advancedView, true, "remembered")
     for _, tab in ipairs(Main.TABS) do if tab ~= "home" then Main.SelectTab(tab) end end
     frame.tabs.home.scripts.OnClick()
@@ -553,10 +554,58 @@ T.Case("main page: the gold goal from a command or the box, its bar and what is 
     T.Eq(goal.missing, 438800)
     T.Eq(goal.fraction, 0.5612)
     local text = Simple.GoalText({ goal = goal, potential = 12400 })
-    T.Ok(text:find("43g 88s", 1, true) and text:find("Riding", 1, true) and text:find("1g 24s", 1, true), text)
-    T.Ok(Simple.GoalText({ goal = Simple.Goal(app, 1200000) }):find(ns.L.SIMPLE_GOAL_DONE:sub(1, 4), 1, true))
+    T.Ok(text:find("43g 88s", 1, true) and text:find("1g 24s", 1, true), text)
+    T.Eq(Simple.GoalText({ goal = Simple.Goal(app, 1200000) }), ns.L.SIMPLE_GOAL_DONE)
     T.Ok(Simple.SetGoal(app, "  "), "empty removes it")
     T.Eq(app.store:Settings().goalCopper, nil)
     T.NotOk(Simple.SetGoal(app, "abc"))
+  end)
+end)
+
+T.Case("main page at the AH: action cards with one button; away: what to gather", function()
+  withClient(function(ns)
+    local app = ns.app
+    local Simple = ns.UI.Panels.home
+    ns.UI.Commands.Handle("")
+    local home = ns.UI.Main.frame.panels.home
+    local clicked = 0
+    local savedActions, savedRows = Simple.Actions, app.GatheringRows
+    Simple.Actions = function()
+      return {
+        { itemID = 2842, title = "Sell 15 Silver Bar", detail = "8s 70c each", gain = 12400, primary = true,
+          button = "Post", enabled = true, run = function() clicked = clicked + 1 end },
+        { itemID = 2775, title = "Buy 20 Silver Ore", detail = "Costs 1g 20s", gain = 3800, button = "Buy", enabled = false },
+      }
+    end
+    app.GatheringRows = function()
+      return {
+        { itemID = 4338, kind = "cloth", low = 35, high = 50, can = true, best = "sell", value = 528, price = 556 },
+        { itemID = 2775, kind = "mining", skill = 75, can = true, best = "smelt", value = 833, price = 611, smeltInto = 2842 },
+        { itemID = 2776, kind = "mining", skill = 155, can = false, missing = 14, best = "sell", value = 1452, price = 1529 },
+      }
+    end
+    app.ah.IsOpen = function() return true end
+    Simple.Refresh(home)
+    T.Ok(home.heading:IsShown())
+    T.Eq(home.cards[1].title:GetText(), "Sell 15 Silver Bar")
+    T.Ok(home.cards[1].button:IsShown(), "selling: the gold button")
+    T.NotOk(home.cards[2].button:IsShown())
+    T.Ok(home.cards[2].secondary:IsShown(), "buying: the grey button")
+    T.NotOk(home.cards[3]:IsShown())
+    T.NotOk(home.empty:IsShown())
+    T.Ok(home.tip:IsShown(), "what to gather, in one line")
+    T.Ok(home.tip.text:GetText():find(ns.L.SIMPLE_TIP_SMELT .. " ", 1, true), home.tip.text:GetText())
+    home.cards[1].button.scripts.OnClick()
+    T.Eq(clicked, 1)
+    T.NotOk(home.away:IsShown())
+    app.ah.IsOpen = function() return false end
+    Simple.Refresh(home)
+    T.Ok(home.away:IsShown())
+    T.NotOk(home.cards[1]:IsShown())
+    T.Eq(home.gather[1].advice:GetText(), ns.L.SIMPLE_FROM_HUMANOIDS)
+    T.Eq(home.gather[2].advice:GetText(), ns.L.SIMPLE_SMELT)
+    T.Ok(home.gather[3].advice:GetText():find("155", 1, true), "out of reach: the skill needed")
+    T.NotOk(home.gather[4]:IsShown())
+    Simple.Actions, app.GatheringRows = savedActions, savedRows
   end)
 end)

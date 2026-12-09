@@ -245,6 +245,14 @@ function ClientAdapter:GlobalString(name)
   return nil
 end
 
+-- Icon texture of an item, or nil (no item data yet).
+function ClientAdapter:ItemIcon(itemID)
+  local ok, icon = self:Call("C_Item", "GetItemIconByID", itemID)
+  if not ok or icon == nil then ok, icon = self:Call(nil, "GetItemIcon", itemID) end
+  if ok and (type(icon) == "number" or type(icon) == "string") and not self:IsSecret(icon) then return icon end
+  return nil
+end
+
 -- Count of an item in the bags, or nil.
 function ClientAdapter:ItemCount(itemID)
   local ok, count = self:Call(nil, "GetItemCount", itemID)
