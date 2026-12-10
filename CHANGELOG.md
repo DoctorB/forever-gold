@@ -24,6 +24,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), SemVer version
 
 ### Changed
 
+- Every tab now has the same clean look as the main page: flat buttons,
+  check boxes and text boxes, and a matching details window.
 - A new main window, clean and simple. At the top your gold and, if you
   set one, your goal (click "Edit" and type e.g. `100 Riding`, or
   `/fg goal 100 Riding`) with a bar and one sentence on how much is

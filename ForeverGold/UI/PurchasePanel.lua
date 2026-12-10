@@ -129,7 +129,7 @@ function PurchasePanel.Build(frame)
   section.text = text
   section.quote = W.Button(section, L("PB_QUOTE"), 130, function() PurchasePanel.Primary() end)
   section.quote:SetPoint("BOTTOMLEFT", section, "BOTTOMLEFT", 0, 0)
-  section.buy = W.Button(section, L("PB_BUY_IDLE"), 170, function() ns.app.purchases:Confirm() end)
+  section.buy = W.Button(section, L("PB_BUY_IDLE"), 170, function() ns.app.purchases:Confirm() end, "primary")
   section.buy:SetPoint("LEFT", section.quote, "RIGHT", 6, 0)
   section.cancel = W.Button(section, L("BTN_CANCEL"), 80, function() ns.app.purchases:Cancel("user") end)
   section.cancel:SetPoint("LEFT", section.buy, "RIGHT", 6, 0)
@@ -182,7 +182,7 @@ end
 -- each prepared purchase (one click per purchase, as the game requires) and,
 -- for a commodity, first the "Get price" button (the quote needs a click).
 function PurchasePanel.BuildBatchButton(parent)
-  return W.Button(parent, L("BATCH_IDLE"), 220, function() local b = ns.app.batch if b.ready then ns.app.purchases:Confirm() elseif b.active and b.needsClick then b:Quote() elseif not b.active then PurchasePanel.BatchStart() end end)
+  return W.Button(parent, L("BATCH_IDLE"), 220, function() local b = ns.app.batch if b.ready then ns.app.purchases:Confirm() elseif b.active and b.needsClick then b:Quote() elseif not b.active then PurchasePanel.BatchStart() end end, "primary")
 end
 
 -- Label and enabled state of the batch button. Pure.

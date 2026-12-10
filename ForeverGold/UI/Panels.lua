@@ -591,7 +591,7 @@ function Sell.Build(panel)
   panel.table.frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -34)
   panel.table.frame:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 30)
   -- The click is what lets the client create the auction (one per click).
-  panel.button = W.Button(panel, L("SELL_BTN_NONE"), 340, function() Sell.Click() end)
+  panel.button = W.Button(panel, L("SELL_BTN_NONE"), 340, function() Sell.Click() end, "primary")
   panel.button:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 2)
   panel.status = W.Text(panel, "GameFontHighlightSmall")
   panel.status:SetPoint("LEFT", panel.button, "RIGHT", 10, 0)

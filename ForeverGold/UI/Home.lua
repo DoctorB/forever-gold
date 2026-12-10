@@ -309,7 +309,7 @@ local function newRow(panel, withButton)
   row.gain = W.Text(row, "GameFontNormal", "RIGHT")
   row.gain:SetTextColor(W.EMERALD[1], W.EMERALD[2], W.EMERALD[3])
   if withButton then
-    row.button = W.Button(row, "", 130, function() if row.action then row.action.run() Home.RefreshNow() end end)
+    row.button = W.Button(row, "", 130, function() if row.action then row.action.run() Home.RefreshNow() end end, "primary")
     row.button:SetPoint("RIGHT", row, "RIGHT", 0, 0)
     row.gain:SetPoint("RIGHT", row.button, "LEFT", -12, 0)
   else

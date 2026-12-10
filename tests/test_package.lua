@@ -208,6 +208,14 @@ T.Case("the spending step is reached only from a button click", function()
   T.NotOk(scanner:find("purchase", 1, true), "scanner never touches purchases")
 end)
 
+T.Case("every window, button, check box and text box is drawn flat (no Blizzard template)", function()
+  for path, source in pairs(sources) do
+    if path:match("^UI/") then
+      T.NotOk(code(source):find("Template\"", 1, true), path .. " creates a frame from a template")
+    end
+  end
+end)
+
 T.Case("transaction controller has no path to a client call", function()
   local body = code(sources["Services/Transactions.lua"])
   T.NotOk(body:find("client", 1, true), "no adapter access")

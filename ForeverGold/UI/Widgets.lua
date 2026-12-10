@@ -1,6 +1,6 @@
--- Widgets: small builders over templates verified on Forever by the
--- project's other addons (UIPanelButtonTemplate, UICheckButtonTemplate,
--- InputBoxTemplate, BasicFrameTemplateWithInset, BackdropTemplate).
+-- Widgets: small builders. Buttons, check boxes and text boxes are drawn
+-- flat with plain textures, as the main window (design approved
+-- 2026-12-09); no Blizzard templates.
 -- Frames are created lazily, only when a window is first opened.
 local _, ns = ...
 
@@ -19,28 +19,56 @@ function W.Text(parent, font, justify)
   return text
 end
 
-function W.Button(parent, label, width, onClick)
-  local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  button:SetSize(width or 100, 22)
-  button:SetText(label)
-  button:SetScript("OnClick", function() onClick(button) end)
+-- Button of the lists and settings: the flat style of the main window
+-- (owner 2026-12-10: every tab's buttons as the new UI). kind: "primary"
+-- (gold, the action that spends or sells) or "secondary" (default).
+-- SetText/GetText/SetEnabled keep the calls written for the old template.
+function W.Button(parent, label, width, onClick, kind)
+  local button = W.FlatButton(parent, label, width or 100, 24, kind or "secondary", onClick)
+  local baseEnabled = button.SetEnabled
+  function button.SetText(self, text) self.label:SetText(text or "") end
+  function button.GetText(self) return self.label:GetText() end
+  function button.SetEnabled(self, on)
+    baseEnabled(self, on and true or false)
+    self:SetAlpha(on and 1 or 0.45)
+  end
   return button
 end
 
+-- Flat check box: a dark square with a gold mark, the label beside it
+-- (clicking the label toggles it too).
 function W.Check(parent, label, onClick)
-  local check = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-  check:SetSize(24, 24)
-  local text = W.Text(check, "GameFontHighlightSmall")
-  text:SetPoint("LEFT", check, "RIGHT", 2, 0)
+  local P = W.PALETTE
+  local check = CreateFrame("CheckButton", nil, parent)
+  check:SetSize(16, 16)
+  W.Box(check, P.track, P.buttonBorder)
+  local mark = check:CreateTexture(nil, "ARTWORK")
+  mark:SetPoint("TOPLEFT", check, "TOPLEFT", 3, -3)
+  mark:SetPoint("BOTTOMRIGHT", check, "BOTTOMRIGHT", -3, 3)
+  mark:SetColorTexture(P.gold[1], P.gold[2], P.gold[3], 1)
+  check:SetCheckedTexture(mark)
+  local hover = check:CreateTexture(nil, "HIGHLIGHT")
+  hover:SetAllPoints()
+  hover:SetColorTexture(1, 1, 1, 0.08)
+  local text = W.Label(check, 12, P.soft)
+  text:SetPoint("LEFT", check, "RIGHT", 8, 0)
   text:SetText(label)
   check.label = text
+  local width = text.GetStringWidth and text:GetStringWidth()
+  check:SetHitRectInsets(0, -((type(width) == "number" and width or 160) + 8), 0, 0)
   check:SetScript("OnClick", function() onClick(check:GetChecked() and true or false) end)
   return check
 end
 
-function W.Input(parent, width)
-  local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
-  box:SetSize(width or 80, 20)
+-- Flat text box.
+function W.Input(parent, width, height)
+  local P = W.PALETTE
+  local box = CreateFrame("EditBox", nil, parent)
+  box:SetSize(width or 80, height or 22)
+  W.Box(box, P.track, P.buttonBorder)
+  box:SetFontObject("ChatFontNormal")
+  box:SetTextInsets(6, 6, 0, 0)
+  box:SetTextColor(P.text[1], P.text[2], P.text[3])
   box:SetAutoFocus(false)
   box:SetScript("OnEscapePressed", function() box:ClearFocus() end)
   box:SetScript("OnEnterPressed", function() box:ClearFocus() end)

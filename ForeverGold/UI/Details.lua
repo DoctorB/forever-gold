@@ -60,20 +60,33 @@ end
 function Details.Ensure()
   if Details.frame then return Details.frame end
   local parent = ns.UI.Main.Ensure()
-  local frame = CreateFrame("Frame", nil, parent, "BasicFrameTemplateWithInset")
+  -- Flat window like the main one (no template).
+  local P = W.PALETTE
+  local frame = CreateFrame("Frame", nil, parent)
+  W.Box(frame, P.window, P.border)
   Details.frame = frame
   frame:SetSize(440, 520)
   frame:SetPoint("TOPLEFT", parent, "TOPRIGHT", 4, 0)
   frame:EnableMouse(true)
-  frame.title = W.Text(frame, "GameFontNormal")
-  frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -6)
+  frame.title = W.Label(frame, 13, P.gold)
+  frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -12)
   frame.title:SetText(L("DETAIL_TITLE"))
+  frame.close = W.FlatButton(frame, "", 24, 24, "secondary", function() frame:Hide() end)
+  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -6)
+  local cross = frame.close:CreateTexture(nil, "ARTWORK")
+  cross:SetSize(14, 14)
+  cross:SetPoint("CENTER")
+  cross:SetTexture("Interface\\Buttons\\UI-StopButton")
+  local rule = W.Rect(frame, P.line)
+  rule:SetHeight(1)
+  rule:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -36)
+  rule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -36)
   frame.body = W.ScrollText(frame, false)
-  frame.body:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -30)
+  frame.body:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -44)
   frame.body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 160)
   -- Vendor offers: the player can say no merchant buys the item.
   frame.noVendor = W.Button(frame, L("DETAIL_NO_VENDOR"), 190, function() Details.MarkNoVendor() end)
-  frame.noVendor:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -2)
+  frame.noVendor:SetPoint("RIGHT", frame.close, "LEFT", -8, 0)
   ns.UI.PurchasePanel.Build(frame)
   return frame
 end
