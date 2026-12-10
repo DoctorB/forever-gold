@@ -319,7 +319,7 @@ end
 
 -- Stepwise form: BeginCrafting, then ns.Strategies.Crafting.RecipeStep(job,
 -- index) for each recipe, then FinishCrafting(job).
-function Opportunities:BeginCrafting(recipes, skills)
+function Opportunities:BeginCrafting(recipes, skills, money)
   local settings = self.store:Settings()
   local wanted = {}
   for _, recipe in ipairs(recipes) do
@@ -385,7 +385,7 @@ function Opportunities:BeginCrafting(recipes, skills)
     if owned[itemID] == nil then owned[itemID] = self.ownedCount(itemID) or 0 end
     return owned[itemID]
   end
-  local job = ns.Strategies.Crafting.BeginRecipes(recipes, market, settings, ownedCount, skills)
+  local job = ns.Strategies.Crafting.BeginRecipes(recipes, market, settings, ownedCount, skills, money)
   job.pending = function() return pending end
   job.at = now
   return job

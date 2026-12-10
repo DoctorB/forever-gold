@@ -1146,7 +1146,9 @@ function App:EvaluateCrafting()
   local recipes = ns.Data.Recipes.List()
   local skills = {}
   for name, profession in pairs(ns.Data.Recipes.professions) do skills[name] = profession.skill end
-  local job = self:Timed("crafting_begin", #recipes, function() return self.opportunities:BeginCrafting(recipes, skills) end)
+  local job = self:Timed("crafting_begin", #recipes, function()
+    return self.opportunities:BeginCrafting(recipes, skills, self.client:Money())
+  end)
   local startedAt = self.clock()
   self.craftingRunning = true
   work:Chunk(1, #recipes, self.store:Settings().frameBudgetMs, function(index)

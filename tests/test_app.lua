@@ -832,9 +832,9 @@ T.Case("crafting tab: rows, tooltip and summary", function()
   T.Ok(tip:find("would not take more", 1, true), tip)
   local learnable = Panel.Rows(app, crafting.learnable)
   T.Eq(learnable[1].cells[2], "2 x Linen")
-  T.Eq(learnable[1].cells[3], "10x", "ten ore on the AH")
+  T.Eq(learnable[1].cells[3], "2x", "2 linen per craft, at most 5 while sales are not measured")
   T.Eq(learnable[1].cells[5], "Merchant")
-  T.Eq(learnable[1].cells[7], "+7s 0c")
+  T.Eq(learnable[1].cells[7], "+1s 40c", "two crafts at +70 each")
 end)
 
 -- Merchant fakes: classic positional API, as the shapes are not verified yet.
@@ -1096,6 +1096,7 @@ end)
 
 T.Case("crafting: reagents in the bags lower the gold to spend, not the gain", function()
   local app, ns, clock = craftingApp({ [102] = 4 }) -- four ore in the bags
+  ns.Strategies.Crafting.UNMEASURED_UNITS = 100 -- as if the linen sold plenty: ten crafts
   app:ObserveProfession()
   clock.advance(1)
   local crafting = app.opportunities.results.crafting

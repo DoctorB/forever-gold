@@ -127,7 +127,7 @@ function Simple.Actions(app)
   local crafting = results and not results.demo and (results.crafting or app.lastCrafting) or nil
   for _, row in ipairs(crafting and crafting.learned or {}) do
     local run = row.run
-    if run and (run.profit or 0) > 0 then
+    if run and (run.profit or 0) > 0 and not run.overBudget then
       local made = itemName(app, row.outputItemID, row.name)
       -- Where the materials are, and one button when the AH has them all
       -- (UI/Recipe.lua, design approved 2026-12-10).

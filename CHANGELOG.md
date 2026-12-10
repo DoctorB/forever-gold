@@ -33,6 +33,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), SemVer version
 
 ### Changed
 
+- Recipes are suggested in sensible amounts: at most what sells in about a
+  day (5 while sales are not measured yet), and the materials never take
+  more than 10% of your gold.
 - Every tab now has the same clean look as the main page: flat buttons,
   check boxes and text boxes, and a matching details window.
 - A new main window, clean and simple. At the top your gold and, if you

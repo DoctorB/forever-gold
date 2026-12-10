@@ -269,13 +269,20 @@ local function runMarket(itemID)
   return { levels = {}, sellPrice = 0 }
 end
 
+-- The multi-craft rules below are about price, demand and reagents: the
+-- daily-sales cap is lifted (it has its own test).
+local function selling(market, ns)
+  ns.Strategies.Crafting.UNMEASURED_UNITS = 1000
+  return market
+end
+
 T.Case("several crafts: stops where the reagents get dearer than the gain", function()
   local ns = T.LoadAddon()
   local Crafting = ns.Strategies.Crafting
   -- 1 ore (30, then 60) -> 1 linen to a merchant for 50: +20 for 5 crafts, then -10 each.
   local result = Crafting.EvaluateRecipes({ { id = 1, name = "Linen", learned = true,
     outputs = { { itemID = 101, quantity = 1 } }, reagents = { { itemID = 102, quantity = 1 } } } },
-    runMarket, { feeBp = 500, bufferBp = 500 })
+    selling(runMarket, ns), { feeBp = 500, bufferBp = 500 })
   local run = result.learned[1].run
   T.Eq(run.crafts, 5)
   T.Eq(run.cost, 150)
@@ -289,7 +296,7 @@ T.Case("several crafts: the AH takes only part, the rest goes to a merchant", fu
   -- 1 ore -> 1 bar. AH: 200 - 5% = 190, - 5% fee; at most 5 bars (5% of 102), then the merchant pays 10.
   local result = Crafting.EvaluateRecipes({ { id = 2, name = "Bar", learned = true,
     outputs = { { itemID = 301, quantity = 1 } }, reagents = { { itemID = 102, quantity = 1 } } } },
-    runMarket, { feeBp = 500, bufferBp = 500 })
+    selling(runMarket, ns), { feeBp = 500, bufferBp = 500 })
   local row = result.learned[1]
   T.Eq(row.profit, 180 - 30 - 0, "one craft: 190 - 10 fee = 180 for 30")
   local run = row.run
@@ -310,11 +317,40 @@ T.Case("several crafts: not enough reagents stops the count", function()
   end
   local result = Crafting.EvaluateRecipes({ { id = 3, name = "Linen", learned = true,
     outputs = { { itemID = 101, quantity = 1 } }, reagents = { { itemID = 102, quantity = 2 } } } },
-    market, { feeBp = 500, bufferBp = 500 })
+    selling(market, ns), { feeBp = 500, bufferBp = 500 })
   local run = result.learned[1].run
   T.Eq(run.crafts, 5)
   T.Eq(run.limit, "reagents")
   T.Eq(run.cost, 5 * 30 + 5 * 60)
+end)
+
+T.Case("several crafts: at most what sells in a day, and at most 10% of the gold on materials", function()
+  local ns = T.LoadAddon()
+  local Crafting = ns.Strategies.Crafting
+  local recipe = { { id = 2, name = "Bar", learned = true,
+    outputs = { { itemID = 301, quantity = 1 } }, reagents = { { itemID = 102, quantity = 1 } } } }
+  local settings = { feeBp = 500, bufferBp = 500 }
+  -- Measured sales: about 2.4 a day -> two crafts.
+  T.Eq(Crafting.SalesCrafts({ sales = { perHour = 0.1 } }, 1), 2, "about two sell in a day")
+  T.Eq(Crafting.SalesCrafts({ sales = { perHour = 0 } }, 1), 1, "none sold: still one")
+  T.Eq(Crafting.SalesCrafts({}, 1), 5, "not measured: five")
+  T.Eq(Crafting.SalesCrafts({}, 2), 2, "two per craft, not measured: two crafts")
+  local run = Crafting.EvaluateRecipes({ { id = 3, name = "Linen", learned = true,
+    outputs = { { itemID = 101, quantity = 1 } }, reagents = { { itemID = 102, quantity = 1 } } } },
+    function(itemID)
+      if itemID == 101 then return { levels = {}, sellPrice = 200 } end
+      return runMarket(itemID)
+    end, settings).learned[1].run
+  T.Eq(run.crafts, 5, "a merchant would take ten: five while sales are not measured")
+  T.Eq(run.limit, "sales")
+  -- Gold: 10% of 1 silver = 10 copper, one ore costs 30: not even one craft.
+  local poor = Crafting.EvaluateRecipes(recipe, selling(runMarket, ns), settings, nil, nil, 100).learned[1].run
+  T.Ok(poor.overBudget, "one craft needs more than 10% of the gold")
+  -- 10% of 9 silver = 90: three ore at 30.
+  local some = Crafting.EvaluateRecipes(recipe, selling(runMarket, ns), settings, nil, nil, 900).learned[1].run
+  T.Eq(some.crafts, 3)
+  T.Eq(some.limit, "gold")
+  T.NotOk(some.overBudget)
 end)
 
 -- Gathering ------------------------------------------------------------------

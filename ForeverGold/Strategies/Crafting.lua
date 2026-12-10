@@ -278,8 +278,9 @@ acquire = function(itemID, quantity, ctx, depth, visiting)
 end
 
 -- Context shared by all recipes of one run (caches and producers).
-function Crafting.Context(recipes, market, ownedCount)
-  return { buys = {}, reasons = {}, market = market, producers = Crafting.Producers(recipes), ownedCount = ownedCount }
+function Crafting.Context(recipes, market, ownedCount, money)
+  return { buys = {}, reasons = {}, market = market, producers = Crafting.Producers(recipes), ownedCount = ownedCount,
+    money = money }
 end
 
 -- Several crafts: the reagents are bought deeper into the AH book (dearer
@@ -289,10 +290,57 @@ end
 -- with what stopped it: "reagents" (not enough on sale), "demand" (the AH
 -- would not take more), "price" (dearer reagents) or "max".
 Crafting.MAX_CRAFTS = 20
+-- Owner 2026-12-10 (the panel suggested 20 Big Bronze Knife, about 5 gold of
+-- materials): at most what sells in about a day (SALES_HOURS of the rate
+-- measured between scans), UNMEASURED_UNITS when no rate is measured yet,
+-- and never more than GOLD_SHARE_BP of the player's gold on materials.
+Crafting.SALES_HOURS = 24
+Crafting.UNMEASURED_UNITS = 5
+Crafting.GOLD_SHARE_BP = 1000
+
+-- Most crafts the sales allow (at least one).
+function Crafting.SalesCrafts(outputMarket, perCraft)
+  local sales = outputMarket and outputMarket.sales
+  local units = Crafting.UNMEASURED_UNITS
+  if sales and type(sales.perHour) == "number" then units = math.floor(sales.perHour * Crafting.SALES_HOURS) end
+  return math.max(1, math.floor(units / math.max(1, perCraft or 1)))
+end
+
+-- Gold to spend now for `crafts` (reagents in the bags not bought), or nil.
+local function spendFor(recipe, output, crafts, ctx)
+  local spend = 0
+  for _, reagent in ipairs(recipe.reagents or {}) do
+    local need = reagent.quantity * crafts
+    local have = ctx.ownedCount and math.min(ctx.ownedCount(reagent.itemID) or 0, need) or 0
+    if need > have then
+      local part = acquire(reagent.itemID, need - have, ctx, 0, { [output.itemID] = true })
+      if not part then return nil end
+      spend = spend + part.cost
+    end
+  end
+  return spend
+end
+
+-- Gold the materials may take, or nil when the player's gold is unknown.
+function Crafting.GoldCap(ctx)
+  if type(ctx.money) ~= "number" then return nil end
+  return Money.ShareDown(ctx.money, Crafting.GOLD_SHARE_BP)
+end
 
 function Crafting.BestRun(recipe, output, outputMarket, settings, ctx, first)
   local best, limit = first, nil
+  local salesCrafts = Crafting.SalesCrafts(outputMarket, output.quantity)
+  local cap = Crafting.GoldCap(ctx)
   for crafts = 2, Crafting.MAX_CRAFTS do
+    if crafts > salesCrafts then
+      limit = limit or "sales"
+      break
+    end
+    local spend = cap and spendFor(recipe, output, crafts, ctx)
+    if cap and spend and spend > cap then
+      limit = limit or "gold"
+      break
+    end
     local cost, ok = 0, true
     for _, reagent in ipairs(recipe.reagents or {}) do
       local part = acquire(reagent.itemID, reagent.quantity * crafts, ctx, 0, { [output.itemID] = true })
@@ -365,10 +413,17 @@ function Crafting.Materials(recipe, output, run, ctx)
   return run
 end
 
+-- Even one craft needs more gold than the share allowed: not suggested.
+local function overBudget(run, ctx)
+  local cap = Crafting.GoldCap(ctx)
+  if cap and (run.spend or run.cost) > cap then run.overBudget, run.limit = true, "gold" end
+  return run
+end
+
 function Crafting.Spend(recipe, output, run, ctx)
   run.spend, run.ownedValue, run.owned = run.cost, 0, nil
   Crafting.Materials(recipe, output, run, ctx)
-  if not ctx.ownedCount then return run end
+  if not ctx.ownedCount then return overBudget(run, ctx) end
   local spend = 0
   for _, reagent in ipairs(recipe.reagents or {}) do
     local need = reagent.quantity * run.crafts
@@ -387,7 +442,7 @@ function Crafting.Spend(recipe, output, run, ctx)
     end
   end
   run.spend, run.ownedValue = spend, run.cost - spend
-  return run
+  return overBudget(run, ctx)
 end
 
 function Crafting.EvaluateRecipe(recipe, market, settings, ctx)
@@ -466,10 +521,11 @@ function Crafting.Reach(recipe, skill)
 end
 
 -- skills: { [profession] = current skill } of the character (optional).
-function Crafting.BeginRecipes(recipes, market, settings, ownedCount, skills)
+function Crafting.BeginRecipes(recipes, market, settings, ownedCount, skills, money)
   return {
     skills = skills or {},
-    recipes = recipes, market = market, settings = settings, cache = Crafting.Context(recipes, market, ownedCount),
+    recipes = recipes, market = market, settings = settings,
+    cache = Crafting.Context(recipes, market, ownedCount, money),
     result = { learned = {}, learnable = {}, excluded = {}, counts = { recipes = #recipes, evaluated = 0 } },
   }
 end
@@ -511,8 +567,8 @@ function Crafting.FinishRecipes(job)
   return result
 end
 
-function Crafting.EvaluateRecipes(recipes, market, settings, ownedCount, skills)
-  local job = Crafting.BeginRecipes(recipes, market, settings, ownedCount, skills)
+function Crafting.EvaluateRecipes(recipes, market, settings, ownedCount, skills, money)
+  local job = Crafting.BeginRecipes(recipes, market, settings, ownedCount, skills, money)
   for index = 1, #recipes do Crafting.RecipeStep(job, index) end
   return Crafting.FinishRecipes(job)
 end
