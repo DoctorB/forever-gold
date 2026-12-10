@@ -96,6 +96,7 @@ function Simple.Actions(app)
     local detail = lot.lowest and string.format(L("SIMPLE_SELL_DETAIL"), fmt(lot.unitPrice))
       or string.format(L("SIMPLE_SELL_DETAIL_ALONE"), fmt(lot.unitPrice))
     actions[#actions + 1] = {
+      kind = "sell",
       itemID = lot.itemID, title = string.format(L("SIMPLE_SELL_TITLE"), lot.quantity, lot.name or itemName(app, lot.itemID)),
       detail = detail, gain = lot.expected or 0, primary = true,
       button = blocked == "waiting" and L("SIMPLE_BTN_WAIT") or L("SIMPLE_BTN_SELL"), enabled = blocked == nil,
@@ -113,6 +114,7 @@ function Simple.Actions(app)
       if state == "start" or state == "closed" then label = L("SIMPLE_BTN_BUY") end
       local tip = ns.UI.Main.RowTooltip(opportunity)
       actions[#actions + 1] = {
+        kind = "buy", opportunity = opportunity,
         itemID = opportunity.itemID,
         title = string.format(L("SIMPLE_BUY_TITLE"), opportunity.quantity, opportunity.name or itemName(app, opportunity.itemID)),
         detail = string.format(L("SIMPLE_BUY_DETAIL"), fmt(opportunity.cost), fmt(opportunity.revenuePrudent or 0)),
@@ -136,6 +138,7 @@ function Simple.Actions(app)
       if app:QuoteBlocked() then buyable = false end
       local recipeID = row.recipeID
       actions[#actions + 1] = {
+        kind = "craft", row = row,
         itemID = row.outputItemID,
         title = string.format(L("SIMPLE_CRAFT_TITLE"), run.crafts * (row.quantity or 1), made),
         detail = detail, primary = buyable and app.ah:IsOpen() and not app.batch.active,

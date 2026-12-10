@@ -85,6 +85,23 @@ T.Case("recipe page: materials, where they come from, back to the list", functio
   end)
 end)
 
+T.Case("panel beside the AH opens and closes with the AH window", function()
+  withClient(function(ns, _, _, _, eventFrame)
+    local Dock = ns.UI.Dock
+    eventFrame.scripts.OnEvent(eventFrame, "AUCTION_HOUSE_SHOW")
+    T.Ok(Dock.frame and Dock.frame:IsShown(), "shown with the AH")
+    T.Ok(Dock.frame.normal:IsShown())
+    Dock.SetCollapsed(true)
+    T.NotOk(Dock.frame:IsShown())
+    T.Ok(Dock.tab:IsShown(), "a small tab when reduced")
+    Dock.SetCollapsed(false)
+    T.Ok(Dock.frame:IsShown())
+    eventFrame.scripts.OnEvent(eventFrame, "AUCTION_HOUSE_CLOSED")
+    T.NotOk(Dock.frame:IsShown(), "hidden with the AH")
+    T.NotOk(Dock.tab:IsShown())
+  end)
+end)
+
 T.Case("details text expands the resale formula with the verified fee", function()
   withClient(function(ns)
     local results = ns.app:Demo()

@@ -452,6 +452,42 @@ T.Case("price requests refused on this build: the page fills the AH search, bags
   T.NotOk(app:QuoteBlocked(), "another client build: buying directly again")
 end)
 
+T.Case("panel beside the AH: shopping list, one material at a time, next one by itself (D79)", function()
+  local box = { text = "" }
+  function box.SetText(self, text) self.text = text end
+  local searches = 0
+  local frame = { SearchBar = { SearchBox = box, StartSearch = function() searches = searches + 1 end } }
+  local app, ns, clock = craftingApp(nil, { AuctionHouseFrame = frame }, nil, { money = 100000 })
+  app:ObserveProfession()
+  clock.advance(1)
+  local Dock = ns.UI.Dock
+  local row = app.opportunities.results.crafting.learned[1]
+  local model = Dock.Model(app)
+  T.Eq(model.mode, "normal")
+  local craft
+  for _, action in ipairs(model.actions) do if action.kind == "craft" then craft = action end end
+  T.Ok(craft, "the recipe is among the actions")
+  T.Eq(craft.button, ns.L.DOCK_BTN_SHOP)
+  T.Eq(model.list[1].itemID, 102, "the ore on the shopping list")
+  T.Eq(model.list[1].need - model.list[1].have, row.run.materials[1].missing)
+  T.Ok(model.canShop)
+  craft.run()
+  model = Dock.Model(app)
+  T.Eq(model.mode, "shop")
+  T.Eq(model.current.itemID, 102)
+  T.Ok(model.now:find(tostring(row.run.materials[1].missing), 1, true), model.now)
+  -- The ore arrives in the bags: everything is there.
+  local bags = app.client.ItemCount
+  app.client.ItemCount = function(_, itemID) if itemID == 102 then return 100 end return bags(app.client, itemID) end
+  model = Dock.Model(app)
+  T.Eq(model.current, nil)
+  T.Eq(model.now, ns.L.DOCK_DONE)
+  app.client.ItemCount = bags
+  Dock.StopShopping()
+  T.Eq(Dock.Model(app).mode, "normal")
+  T.Eq(searches, 0, "nothing searched by the model itself")
+end)
+
 T.Case("crafting materials: in the bags nothing to buy; not on the AH no button", function()
   local app, ns, clock = craftingApp({ [102] = 100 })
   app:ObserveProfession()

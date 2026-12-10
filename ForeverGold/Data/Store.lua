@@ -36,6 +36,8 @@ Store.DEFAULT_SETTINGS = {
   gearMinGain = 2, -- equipment upgrades: least score gain shown
   goalCopper = nil, -- gold goal on the main page (e.g. riding), set by the player
   goalLabel = nil, -- its name ("Riding")
+  dockAtAH = true, -- the compact panel beside the AH window (UI/Dock.lua)
+  dockCollapsed = false, -- that panel reduced to a small tab
 }
 
 Store.RETENTION = {

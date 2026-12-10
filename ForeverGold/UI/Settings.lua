@@ -96,6 +96,11 @@ function Settings.Build(panel)
   y = y - 26
   panel.autoScan = W.Check(panel, L("SET_AUTOSCAN"), function(value) ns.app.autoScan:SetEnabled(value) end)
   panel.autoScan:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y)
+  panel.dock = W.Check(panel, L("SET_DOCK"), function(value)
+    ns.app.store:Settings().dockAtAH = value
+    ns.UI.Dock.Update()
+  end)
+  panel.dock:SetPoint("TOPLEFT", panel, "TOPLEFT", 380, y)
   y = y - 30
   local save = W.Button(panel, L("BTN_SAVE"), 110, function()
     local values = {}
@@ -149,5 +154,6 @@ function Settings.Refresh(panel)
   panel.session:SetChecked(settings.sessionOnly and true or false)
   panel.assisted:SetChecked(settings.assistedBuy and true or false)
   panel.autoScan:SetChecked(ns.app.autoScan:Enabled())
+  panel.dock:SetChecked(ns.app.store:Settings().dockAtAH ~= false)
   panel.italian:SetChecked(ns.L == ns.Locales.itIT)
 end

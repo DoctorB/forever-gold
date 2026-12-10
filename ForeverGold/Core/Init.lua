@@ -25,6 +25,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.UI.Tooltips.Install(env)
     ns.UI.Feedback.Attach(app)
     ns.UI.PurchasePanel.Attach(app)
+    ns.UI.Dock.Attach(app)
     app.bus:Subscribe("opportunities.updated", function() ns.UI.Main.RefreshTable() end)
     return
   end

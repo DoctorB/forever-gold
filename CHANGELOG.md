@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), SemVer version
 
 ### Added
 
+- A compact panel beside the auction house window: it opens and closes
+  with the auction house, with your goal, how fresh the prices are, the
+  three best things to do and a shopping list of the materials your best
+  recipes need. "Start shopping" goes through them one at a time: the
+  exact item is searched in the auction house, you buy it with the auction
+  house's button, and the next one is searched by itself. The arrow
+  reduces it to a small tab; Settings can turn it off.
 - A page for each recipe: click a recipe in Crafting, or "See the recipe"
   on the main page. For every material it says how many you need, how many
   you have and where to get the rest: the auction house, a merchant,
