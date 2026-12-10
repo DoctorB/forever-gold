@@ -28,6 +28,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), SemVer version
 
 ### Fixed
 
+- Items listed at absurd prices (far above what a merchant pays, with no
+  sales seen yet) are no longer used as the price to sell at.
+- Selling waits while a scan is reading the auction house, so every
+  auction gets the server's answer.
 - After `/reload` the equipment upgrades are no longer searched again on the
   few auctions kept from the last scan, which emptied the list.
 

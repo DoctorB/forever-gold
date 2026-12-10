@@ -67,7 +67,9 @@ function Selling:Plan()
     local count = counts[itemID]
     local market = self.market(itemID)
     local best = market and ns.Strategies.Crafting.Exits(market, count, settings)
-    if not best then
+    if market and ns.Strategies.Crafting.SuspectPrice(market) then
+      skip("suspect")
+    elseif not best then
       skip("no_price")
     elseif best.exit == "vendor" then
       skip("merchant")
@@ -130,6 +132,9 @@ function Selling:Blocked()
   if not self.post:Supports() then return "unsupported" end
   if not self.ah:IsOpen() then return "ah_closed" end
   if self.pending then return "waiting" end
+  -- While a scan reads the AH the server answers posts late or not at all
+  -- (in game 2026-12-10 14:40: 5 of 9 posts unanswered, then retried).
+  if self.scanning and self.scanning() then return "scanning" end
   local age = self.scanAge()
   if not age or age > Selling.MAX_SCAN_AGE then return "scan_old" end
   return nil

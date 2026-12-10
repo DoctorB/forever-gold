@@ -555,7 +555,7 @@ function Sell.Model(app)
     model.button, model.enabled = L("SELL_BTN_NONE"), false
   end
   local skipped = {}
-  for _, reason in ipairs({ "merchant", "no_price", "demand" }) do
+  for _, reason in ipairs({ "merchant", "no_price", "demand", "suspect" }) do
     local count = plan.skipped[reason]
     if count then skipped[#skipped + 1] = string.format(L("SELL_SKIPPED_" .. reason), count) end
   end

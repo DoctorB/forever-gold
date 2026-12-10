@@ -355,6 +355,39 @@ T.Case("several crafts: at most what sells in a day, and at most 10% of the gold
   T.NotOk(some.overBudget)
 end)
 
+T.Case("an AH price far above the merchant's, sales not watched, is not trusted", function()
+  local ns = T.LoadAddon()
+  local Crafting = ns.Strategies.Crafting
+  local settings = { feeBp = 500, bufferBp = 500 }
+  -- Copper Shortsword seen in game: ten listed at 2 gold, merchant 7 copper.
+  local levels = {}
+  for i = 1, 10 do levels[i] = { quantity = 1, buyoutTotal = 20000, divisible = false, buyable = true, id = i } end
+  local sword = { levels = levels, sellPrice = 7 }
+  T.Ok(Crafting.SuspectPrice(sword))
+  local best = Crafting.Exits(sword, 1, settings)
+  T.Eq(best.exit, "vendor", "only the merchant")
+  -- The same price backed by sales watched for a day is trusted.
+  local watched = { levels = levels, sellPrice = 7, sales = { perHour = 0.5, hours = 24, clearPrice = 20000 } }
+  T.NotOk(Crafting.SuspectPrice(watched))
+  -- Cloth at 23 times the merchant price is fine.
+  local cloth = { levels = { { quantity = 20, unitPrice = 579, divisible = true, buyable = true } }, sellPrice = 25 }
+  T.NotOk(Crafting.SuspectPrice(cloth))
+  -- No merchant price: nothing to compare with.
+  T.NotOk(Crafting.SuspectPrice({ levels = levels }))
+end)
+
+T.Case("posting waits while a scan reads the AH", function()
+  local ns = T.LoadAddon()
+  local scanning = true
+  local selling = setmetatable({
+    post = { Supports = function() return true end }, ah = { IsOpen = function() return true end },
+    scanning = function() return scanning end, scanAge = function() return 60 end,
+  }, { __index = ns.Services.Selling })
+  T.Eq(selling:Blocked(), "scanning")
+  scanning = false
+  T.Eq(selling:Blocked(), nil)
+end)
+
 -- Gathering ------------------------------------------------------------------
 local Gathering = ns.Strategies.Gathering
 

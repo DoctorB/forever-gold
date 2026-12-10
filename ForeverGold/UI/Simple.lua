@@ -99,7 +99,8 @@ function Simple.Actions(app)
       kind = "sell",
       itemID = lot.itemID, title = string.format(L("SIMPLE_SELL_TITLE"), lot.quantity, lot.name or itemName(app, lot.itemID)),
       detail = detail, gain = lot.expected or 0, primary = true,
-      button = blocked == "waiting" and L("SIMPLE_BTN_WAIT") or L("SIMPLE_BTN_SELL"), enabled = blocked == nil,
+      button = blocked == "scanning" and L("SIMPLE_BTN_SCANNING") or (blocked == "waiting" and L("SIMPLE_BTN_WAIT"))
+        or L("SIMPLE_BTN_SELL"), enabled = blocked == nil,
       tip = { lot.name or "?", string.format(L("SELL_TIP_PRICE"), fmt(lot.unitPrice),
         lot.lowest and fmt(lot.lowest) or L("SELL_TIP_NO_LISTING")),
         string.format(L("SELL_TIP_GET"), fmt(lot.net), fmt(lot.deposit or 0), fmt(lot.merchant)) },

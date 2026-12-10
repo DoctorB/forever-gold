@@ -126,6 +126,23 @@ local function depositLoss(market, units, settings)
   return ns.Economy.Deposit.ExpectedLoss(deposit, settings.depositLossBp or ns.Strategies.Resale.DEFAULT_DEPOSIT_LOSS_BP) or 0
 end
 
+-- An AH price far above the merchant price, with no sales watched long
+-- enough to back it, is not trusted: in game 2026-12-10 ten Copper
+-- Shortswords (a level 4 weapon) were listed at 2 gold and Forever Gold
+-- posted one at 1 copper under (owner: "sicuramente un prezzo gonfiato").
+Crafting.SUSPECT_RATIO = 100
+
+function Crafting.SuspectPrice(market)
+  if not market then return false end
+  local sellPrice = market.sellPrice
+  if not (Money.IsCopper(sellPrice) and sellPrice > 0) then return false end
+  local sales = market.sales
+  if sales and (sales.hours or 0) >= Crafting.SALES_MIN_HOURS then return false end
+  local _, _, lowest = Crafting.Liquidity(market)
+  local reference = lowest or (market.estimate and market.estimate.reference)
+  return type(reference) == "number" and reference > sellPrice * Crafting.SUSPECT_RATIO
+end
+
 function Crafting.Exits(market, quantity, settings)
   local exits = {}
   local sellPrice = market and market.sellPrice
@@ -133,8 +150,9 @@ function Crafting.Exits(market, quantity, settings)
     local gross = Money.Mul(sellPrice, quantity)
     exits[#exits + 1] = { exit = "vendor", gross = gross, net = gross, fee = 0 }
   end
-  -- A bound output (bind on pickup) cannot be sold on the AH.
-  if market and market.bound then
+  -- A bound output (bind on pickup) cannot be sold on the AH; an
+  -- inflated AH price is no exit either (SuspectPrice).
+  if market and (market.bound or Crafting.SuspectPrice(market)) then
     table.sort(exits, function(a, b) return a.net > b.net end)
     return exits[1], exits
   end

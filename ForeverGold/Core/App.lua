@@ -161,6 +161,7 @@ function App:Load(saved)
     slots = function() return self.depositCheck:Slots() end,
     market = function(itemID) return self.craftMarket and self.craftMarket(itemID) or nil end,
     outputs = function() return App.CraftedOutputs() end,
+    scanning = function() return self.scanner:IsActive() end,
     scanAge = function()
       local results = self.opportunities.results
       if not results or results.demo or not results.at then return nil end
