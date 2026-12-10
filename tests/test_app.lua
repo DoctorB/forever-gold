@@ -420,7 +420,8 @@ end)
 T.Case("price requests refused on this build: the page fills the AH search, bags counted live (D77)", function()
   local box = { text = "" }
   function box.SetText(self, text) self.text = text end
-  local frame = { SearchBar = { SearchBox = box } }
+  local searches = 0
+  local frame = { SearchBar = { SearchBox = box, StartSearch = function() searches = searches + 1 end } }
   local app, ns, clock = craftingApp(nil, { AuctionHouseFrame = frame }, nil, { money = 100000 })
   app:ObserveProfession()
   clock.advance(1)
@@ -437,7 +438,15 @@ T.Case("price requests refused on this build: the page fills the AH search, bags
   T.Eq(model.target, 102)
   Recipe.model = model
   Recipe.Act("search")
-  T.Eq(box.text, "Ore", "the name in the AH search box, nothing else")
+  T.Eq(box.text, '"Ore"', "the exact name in the AH search box")
+  T.Eq(searches, 1, "the window's own search started; nothing selected, no quantity")
+  -- The ore arrives in the bags: the material is complete.
+  local bags = app.client.ItemCount
+  app.client.ItemCount = function(_, itemID) if itemID == 102 then return 100 end return bags(app.client, itemID) end
+  local done = Recipe.Model(app, row)
+  T.Eq(done.action, nil, "nothing left to search")
+  T.Eq(done.rows[1].have, done.rows[1].need)
+  app.client.ItemCount = bags
   T.NotOk(select(2, Recipe.Summary(app, row)) and not app:QuoteBlocked(), "card button sends to the page")
   app.store.db.diagnostics.quoteBlocked.build = 1
   T.NotOk(app:QuoteBlocked(), "another client build: buying directly again")

@@ -278,18 +278,20 @@ end
 -- again (in game 2026-12-05 the same item came back every 6 s while the AH
 -- stayed open). It then stays unknown until the next /reload.
 AuctionHouse.MAX_COMMODITY_ASKS = 2
--- Writes a name into the search box of the game's auction house window and
--- nothing else: no search, no selection, no quantity. The player searches,
--- picks the item and buys with the game's own button (a purchase started by
--- the add-on is refused by the client, 2026-12-10, build 71346). Anything
--- more set by the add-on in that window could make the game refuse the
--- player's own purchase too. Returns true when the box was found.
+-- Searches a name in the game's auction house window: the exact name (in
+-- quotes) goes into its search box and its own search starts. Nothing is
+-- selected and no quantity is set: the player picks the item and buys with
+-- the game's own button (a purchase started by the add-on is refused by the
+-- client, 2026-12-10, build 71346). Returns true when the box was found;
+-- searched = whether the window's search could be started.
 function AuctionHouse:FillSearch(text)
   local frame = self.client.env and self.client.env.AuctionHouseFrame
   local bar = type(frame) == "table" and frame.SearchBar
   local box = type(bar) == "table" and bar.SearchBox
   if type(box) ~= "table" or type(box.SetText) ~= "function" then return false end
-  return (pcall(box.SetText, box, text))
+  if not pcall(box.SetText, box, '"' .. text .. '"') then return false end
+  local searched = type(bar.StartSearch) == "function" and pcall(bar.StartSearch, bar) or false
+  return true, searched
 end
 
 function AuctionHouse:IsCommodity(itemID)

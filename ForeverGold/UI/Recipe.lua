@@ -239,7 +239,7 @@ end
 
 -- Opens the page for a recipe; back: "home" or "professions".
 function Recipe.Open(recipeID, back)
-  if recipeID ~= Recipe.recipeID then Recipe.searchIndex = 1 end
+  if recipeID ~= Recipe.recipeID then Recipe.searchIndex, Recipe.searched = 1, nil end
   Recipe.recipeID, Recipe.back = recipeID, back or "home"
   Recipe.last = ns.app and Recipe.Find(ns.app, recipeID) or nil
   ns.UI.Main.OpenPage("recipe")
@@ -262,9 +262,11 @@ function Recipe.Act(action)
     local model = Recipe.model
     local ok, reason = false, "no_name"
     if model and model.target then ok, reason = app:SearchMaterial(model.target) end
+    if ok then Recipe.searched = model.target end
     if not ok then ns.Print(L("RECIPE_SEARCH_FAIL_" .. tostring(reason or "no_name"))) end
   elseif action == "next" then
     Recipe.searchIndex = (Recipe.searchIndex or 1) + 1
+    Recipe.searched = nil
   elseif action == "quote" then
     app.batch:Quote()
   elseif action == "cancel" then
@@ -397,6 +399,13 @@ function Recipe.Refresh(panel)
   if row then Recipe.last = row else row = Recipe.last end
   local model = Recipe.Model(app, row)
   panel.model, Recipe.model = model, model
+  -- The material searched is now in the bags: search the next one at once.
+  if Recipe.searched and model.action == "search" and model.target ~= Recipe.searched then
+    Recipe.searched = model.target
+    app:SearchMaterial(model.target)
+  elseif Recipe.searched and model.action ~= "search" then
+    Recipe.searched = nil
+  end
   panel.icon:SetItem(model.itemID and app.client:ItemIcon(model.itemID))
   panel.title:SetText(model.title or "")
   panel.detail:SetText(model.detail or "")
@@ -423,6 +432,10 @@ function Recipe.Refresh(panel)
   local bar = panel.bar
   show(bar, model.found)
   bar.summary:SetText(model.summary or "")
+  if bar.summary.GetFont then
+    local file, _, flags = bar.summary:GetFont()
+    if file then bar.summary:SetFont(file, model.action == "search" and 15 or 13, flags) end
+  end
   bar.note:SetText(model.note or "")
   show(bar.button, model.button ~= nil)
   if model.button then

@@ -656,8 +656,9 @@ function App:SearchMaterial(itemID)
   local info = self.items and self.items:Read(itemID)
   if not (info and info.name) then return false, "no_name" end
   if not self.ah:IsOpen() then return false, "closed" end
-  if not self.ah:FillSearch(info.name) then return false, "no_box" end
-  self.diagnostics:Trace("material_search", { itemID = itemID })
+  local found, searched = self.ah:FillSearch(info.name)
+  if not found then return false, "no_box" end
+  self.diagnostics:Trace("material_search", { itemID = itemID, searched = searched })
   return true
 end
 
