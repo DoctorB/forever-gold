@@ -362,18 +362,21 @@ T.Case("an AH price far above the merchant's, sales not watched, is not trusted"
   -- Copper Shortsword seen in game: ten listed at 2 gold, merchant 7 copper.
   local levels = {}
   for i = 1, 10 do levels[i] = { quantity = 1, buyoutTotal = 20000, divisible = false, buyable = true, id = i } end
-  local sword = { levels = levels, sellPrice = 7 }
+  local sword = { levels = levels, sellPrice = 7, classID = 2 }
   T.Ok(Crafting.SuspectPrice(sword))
   local best = Crafting.Exits(sword, 1, settings)
   T.Eq(best.exit, "vendor", "only the merchant")
   -- The same price backed by sales watched for a day is trusted.
-  local watched = { levels = levels, sellPrice = 7, sales = { perHour = 0.5, hours = 24, clearPrice = 20000 } }
+  local watched = { levels = levels, sellPrice = 7, classID = 2,
+    sales = { perHour = 0.5, hours = 24, clearPrice = 20000 } }
   T.NotOk(Crafting.SuspectPrice(watched))
-  -- Cloth at 23 times the merchant price is fine.
-  local cloth = { levels = { { quantity = 20, unitPrice = 579, divisible = true, buyable = true } }, sellPrice = 25 }
-  T.NotOk(Crafting.SuspectPrice(cloth))
+  -- Materials (trade goods, class 7) are never suspect: a herb at 300 times
+  -- its merchant price still sells at once.
+  local herb = { levels = { { quantity = 20, unitPrice = 300, divisible = true, buyable = true } }, sellPrice = 1,
+    classID = 7 }
+  T.NotOk(Crafting.SuspectPrice(herb))
   -- No merchant price: nothing to compare with.
-  T.NotOk(Crafting.SuspectPrice({ levels = levels }))
+  T.NotOk(Crafting.SuspectPrice({ levels = levels, classID = 2 }))
 end)
 
 T.Case("posting waits while a scan reads the AH", function()

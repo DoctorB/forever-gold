@@ -367,6 +367,7 @@ function Opportunities:BeginCrafting(recipes, skills, money)
     local info = self.items and self.items:Read(itemID)
     if info then
       entry.sellPrice, entry.bound, entry.name = info.sellPrice, info.bindType == 1, info.name
+      entry.classID = info.classID
       -- sellPrice is the vendor exit (0 when no merchant buys it),
       -- depositPrice the base of the AH deposit.
       entry.depositPrice = info.sellPrice

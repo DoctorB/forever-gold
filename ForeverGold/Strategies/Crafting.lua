@@ -131,9 +131,12 @@ end
 -- Shortswords (a level 4 weapon) were listed at 2 gold and Forever Gold
 -- posted one at 1 copper under (owner: "sicuramente un prezzo gonfiato").
 Crafting.SUSPECT_RATIO = 100
+-- Only equipment (weapons 2, armour 4): materials with a tiny merchant price
+-- sell at many times it, and they sell at once (owner 2026-12-10).
+Crafting.SUSPECT_CLASSES = { [2] = true, [4] = true }
 
 function Crafting.SuspectPrice(market)
-  if not market then return false end
+  if not market or not Crafting.SUSPECT_CLASSES[market.classID] then return false end
   local sellPrice = market.sellPrice
   if not (Money.IsCopper(sellPrice) and sellPrice > 0) then return false end
   local sales = market.sales
