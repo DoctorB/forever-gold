@@ -297,12 +297,20 @@ Crafting.MAX_CRAFTS = 20
 Crafting.SALES_HOURS = 24
 Crafting.UNMEASURED_UNITS = 5
 Crafting.GOLD_SHARE_BP = 1000
+-- A rate counts only after this many hours watched, and only this share of
+-- the units gone counts as sold (expired and cancelled auctions vanish too).
+-- In game 2026-12-10: Big Bronze Knife, 17 gone in 2.4 h watched = 171 "a
+-- day", and the cap still allowed 20 knives.
+Crafting.SALES_MIN_HOURS = 12
+Crafting.SALES_SHARE = 0.5
 
 -- Most crafts the sales allow (at least one).
 function Crafting.SalesCrafts(outputMarket, perCraft)
   local sales = outputMarket and outputMarket.sales
   local units = Crafting.UNMEASURED_UNITS
-  if sales and type(sales.perHour) == "number" then units = math.floor(sales.perHour * Crafting.SALES_HOURS) end
+  if sales and type(sales.perHour) == "number" and (sales.hours or 0) >= Crafting.SALES_MIN_HOURS then
+    units = math.floor(sales.perHour * Crafting.SALES_HOURS * Crafting.SALES_SHARE)
+  end
   return math.max(1, math.floor(units / math.max(1, perCraft or 1)))
 end
 

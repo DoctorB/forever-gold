@@ -331,8 +331,10 @@ T.Case("several crafts: at most what sells in a day, and at most 10% of the gold
     outputs = { { itemID = 301, quantity = 1 } }, reagents = { { itemID = 102, quantity = 1 } } } }
   local settings = { feeBp = 500, bufferBp = 500 }
   -- Measured sales: about 2.4 a day -> two crafts.
-  T.Eq(Crafting.SalesCrafts({ sales = { perHour = 0.1 } }, 1), 2, "about two sell in a day")
-  T.Eq(Crafting.SalesCrafts({ sales = { perHour = 0 } }, 1), 1, "none sold: still one")
+  T.Eq(Crafting.SalesCrafts({ sales = { perHour = 0.2, hours = 20 } }, 1), 2, "4.8 gone a day, half sold: two")
+  T.Eq(Crafting.SalesCrafts({ sales = { perHour = 0, hours = 20 } }, 1), 1, "none sold: still one")
+  T.Eq(Crafting.SalesCrafts({ sales = { perHour = 7.1, hours = 2.4 } }, 1), 5,
+    "watched 2.4 h only (the knife seen in game): not measured yet, five")
   T.Eq(Crafting.SalesCrafts({}, 1), 5, "not measured: five")
   T.Eq(Crafting.SalesCrafts({}, 2), 2, "two per craft, not measured: two crafts")
   local run = Crafting.EvaluateRecipes({ { id = 3, name = "Linen", learned = true,
