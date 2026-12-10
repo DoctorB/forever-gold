@@ -131,6 +131,9 @@ function Simple.Actions(app)
       -- (UI/Recipe.lua, design approved 2026-12-10).
       local Recipe = ns.UI.Panels.recipe
       local detail, buyable = Recipe.Summary(app, row)
+      -- The game refuses the add-on's purchases on this client build: the
+      -- recipe page guides the player to the game's buy button instead.
+      if app:QuoteBlocked() then buyable = false end
       local recipeID = row.recipeID
       actions[#actions + 1] = {
         itemID = row.outputItemID,

@@ -85,6 +85,14 @@ function App:Load(saved)
   self.batch = ns.Services.Batch.New({ purchases = self.purchases, client = self.client, bus = self.bus, clock = clock,
     stale = function() return self.opportunities.stale end })
   self.bus:Subscribe("purchase.state", function(current) self.batch:OnPurchase(current) end)
+  -- A price request refused by the game: remembered for this client build,
+-- the recipe page then sends the player to the game's own buy button.
+  self.bus:Subscribe("purchase.state", function(current)
+    if current and current.state == "rejected" and current.reason == "blocked" then
+      self.store.db.diagnostics.quoteBlocked = { at = self.clock(), build = self.client:BuildInfo().build,
+        itemID = current.plan.itemID }
+    end
+  end)
   -- An equipment upgrade bought, or found gone or dearer: off its list.
   self.bus:Subscribe("purchase.state", function(current)
     local plan = current and current.plan
@@ -183,6 +191,17 @@ function App:Load(saved)
   -- Trim saved data written by older versions (smaller file, less memory).
   self.history:Prune(clock(), ns.Strategies.Gathering.WatchedKeys())
   self:RestoreView()
+  -- Price requests already refused before the add-on remembered it (the
+  -- trace of 2026-12-10 10:27): the same client build is assumed.
+  local diagnostics = self.store.db.diagnostics
+  if diagnostics and not diagnostics.quoteBlocked then
+    for _, entry in ipairs(diagnostics.trace or {}) do
+      if entry.k == "purchase" and entry.reason == "blocked" then
+        diagnostics.quoteBlocked = { at = entry.t, build = self.client:BuildInfo().build, itemID = entry.itemID,
+          fromTrace = true }
+      end
+    end
+  end
   return self.store:Persisted(saved)
 end
 
@@ -617,6 +636,29 @@ function App:MaterialsQueue(row, opts)
     end
   end
   return queue, total
+end
+
+-- True when the game refused a price request on this client build: the
+-- add-on cannot buy commodities itself (Mac 2026-12-10, build 71346).
+function App:QuoteBlocked()
+  local blocked = self.store.db.diagnostics and self.store.db.diagnostics.quoteBlocked
+  return type(blocked) == "table" and blocked.build ~= nil and blocked.build == self.client:BuildInfo().build
+end
+
+-- Units of an item in the bags now.
+function App:BagCount(itemID)
+  local ok, count = pcall(self.client.ItemCount, self.client, itemID)
+  return ok and type(count) == "number" and count or 0
+end
+
+-- Writes the material's name into the AH search box (UI/Recipe.lua).
+function App:SearchMaterial(itemID)
+  local info = self.items and self.items:Read(itemID)
+  if not (info and info.name) then return false, "no_name" end
+  if not self.ah:IsOpen() then return false, "closed" end
+  if not self.ah:FillSearch(info.name) then return false, "no_box" end
+  self.diagnostics:Trace("material_search", { itemID = itemID })
+  return true
 end
 
 -- Starts buying the missing materials (spends nothing until each click).

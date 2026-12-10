@@ -11,7 +11,7 @@ local _, ns = ...
 local W = ns.UI.Widgets
 local Money = ns.Economy.Money
 ns.UI.Panels = ns.UI.Panels or {}
-local Recipe = { recipeID = nil, back = "home", last = nil }
+local Recipe = { recipeID = nil, back = "home", last = nil, searchIndex = 1 }
 ns.UI.Panels.recipe = Recipe
 
 Recipe.ROWS = 6 -- material rows shown
@@ -136,7 +136,20 @@ function Recipe.Model(app, row)
   local batch = app.batch
   local progress = Recipe.Progress(batch, row.recipeID)
   local missingUnits, spend, gatherable = 0, 0, false
-  for _, material in ipairs(run.materials or {}) do
+  -- The game refuses the add-on's price requests on this client build: the
+  -- page counts the bags live and sends the player to the game's own buy
+  -- button, one material at a time (D77).
+  local searchMode = app:QuoteBlocked() and not (batch and batch.active)
+  local toSearch = {}
+  for _, original in ipairs(run.materials or {}) do
+    local material = original
+    if searchMode then
+      material = ns.CopyTable(original)
+      material.have = math.min(material.need, app:BagCount(material.itemID))
+      material.missing = material.need - material.have
+      if material.missing <= 0 then material.source = "bags" end
+      if material.source == "ah" then toSearch[#toSearch + 1] = material end
+    end
     local word, color, text, alt = Recipe.Where(app, material)
     local state = progress and progress[material.itemID]
     if state == "bought" then
@@ -158,6 +171,28 @@ function Recipe.Model(app, row)
     end
   end
   local atAH = app.ah:IsOpen()
+  if searchMode then
+    if missingUnits == 0 then
+      model.summary = string.format(L("RECIPE_READY"), row.profession or "?")
+      return model
+    end
+    if #toSearch == 0 then
+      model.summary = L("RECIPE_MISSING_ELSEWHERE")
+      return model
+    end
+    local target = toSearch[((Recipe.searchIndex or 1) - 1) % #toSearch + 1]
+    local name = itemName(app, target.itemID)
+    model.target = target.itemID
+    model.summary = string.format(L("RECIPE_SEARCH_SUMMARY"), target.missing, name)
+    model.note = L("RECIPE_SEARCH_NOTE")
+    if atAH then
+      model.button, model.enabled, model.action = string.format(L("RECIPE_BTN_SEARCH"), name), true, "search"
+      if #toSearch > 1 then model.secondary, model.secondaryAction = L("RECIPE_BTN_NEXT"), "next" end
+    else
+      model.button, model.enabled = L("RECIPE_BTN_GO_AH"), false
+    end
+    return model
+  end
   local queue = app:MaterialsQueue(row)
   local mine = batch and batch.kind == "materials" and batch.recipeID == row.recipeID
   if mine and batch.active then
@@ -204,6 +239,7 @@ end
 
 -- Opens the page for a recipe; back: "home" or "professions".
 function Recipe.Open(recipeID, back)
+  if recipeID ~= Recipe.recipeID then Recipe.searchIndex = 1 end
   Recipe.recipeID, Recipe.back = recipeID, back or "home"
   Recipe.last = ns.app and Recipe.Find(ns.app, recipeID) or nil
   ns.UI.Main.OpenPage("recipe")
@@ -222,7 +258,14 @@ end
 function Recipe.Act(action)
   local app = ns.app
   local row = Recipe.Find(app, Recipe.recipeID) or Recipe.last
-  if action == "quote" then
+  if action == "search" then
+    local model = Recipe.model
+    local ok, reason = false, "no_name"
+    if model and model.target then ok, reason = app:SearchMaterial(model.target) end
+    if not ok then ns.Print(L("RECIPE_SEARCH_FAIL_" .. tostring(reason or "no_name"))) end
+  elseif action == "next" then
+    Recipe.searchIndex = (Recipe.searchIndex or 1) + 1
+  elseif action == "quote" then
     app.batch:Quote()
   elseif action == "cancel" then
     app.batch:Cancel()
@@ -339,7 +382,8 @@ function Recipe.Build(panel)
 
   if ns.app and ns.app.bus then
     local function refresh() ns.UI.Main.RefreshPanel("recipe") end
-    for _, topic in ipairs({ "crafting.updated", "purchase.state", "batch.state", "opportunities.updated" }) do
+    for _, topic in ipairs({ "crafting.updated", "purchase.state", "batch.state", "opportunities.updated",
+      "selling.updated" }) do
       ns.app.bus:Subscribe(topic, refresh)
     end
   end
@@ -352,7 +396,7 @@ function Recipe.Refresh(panel)
   local row = Recipe.Find(app, Recipe.recipeID)
   if row then Recipe.last = row else row = Recipe.last end
   local model = Recipe.Model(app, row)
-  panel.model = model
+  panel.model, Recipe.model = model, model
   panel.icon:SetItem(model.itemID and app.client:ItemIcon(model.itemID))
   panel.title:SetText(model.title or "")
   panel.detail:SetText(model.detail or "")

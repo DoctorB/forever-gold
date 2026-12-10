@@ -417,6 +417,32 @@ T.Case("a price request refused by the game during the call is reported at once"
   T.Eq(app.batch.stopReason, "blocked")
 end)
 
+T.Case("price requests refused on this build: the page fills the AH search, bags counted live (D77)", function()
+  local box = { text = "" }
+  function box.SetText(self, text) self.text = text end
+  local frame = { SearchBar = { SearchBox = box } }
+  local app, ns, clock = craftingApp(nil, { AuctionHouseFrame = frame }, nil, { money = 100000 })
+  app:ObserveProfession()
+  clock.advance(1)
+  local row = app.opportunities.results.crafting.learned[1]
+  app.purchases.purchase.StartCommodity = function()
+    app:OnEvent("ADDON_ACTION_BLOCKED", "ForeverGold", "UNKNOWN()")
+    return true
+  end
+  T.Ok(app:BuyMaterials(row))
+  T.Ok(app:QuoteBlocked(), "remembered for this client build")
+  local Recipe = ns.UI.Panels.recipe
+  local model = Recipe.Model(app, row)
+  T.Eq(model.action, "search")
+  T.Eq(model.target, 102)
+  Recipe.model = model
+  Recipe.Act("search")
+  T.Eq(box.text, "Ore", "the name in the AH search box, nothing else")
+  T.NotOk(select(2, Recipe.Summary(app, row)) and not app:QuoteBlocked(), "card button sends to the page")
+  app.store.db.diagnostics.quoteBlocked.build = 1
+  T.NotOk(app:QuoteBlocked(), "another client build: buying directly again")
+end)
+
 T.Case("crafting materials: in the bags nothing to buy; not on the AH no button", function()
   local app, ns, clock = craftingApp({ [102] = 100 })
   app:ObserveProfession()
