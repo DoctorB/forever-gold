@@ -167,6 +167,9 @@ function Dock.Model(app)
     end
   end
   model.listSummary = #model.list > 0 and string.format(L("DOCK_LIST_SUMMARY"), toBuy, fmt(spend)) or L("DOCK_LIST_EMPTY")
+  if #model.list > Dock.LIST then
+    model.listSummary = model.listSummary .. "  " .. string.format(L("DOCK_LIST_MORE"), #model.list - Dock.LIST)
+  end
   model.canShop = toBuy > 0
   return model
 end
@@ -540,8 +543,8 @@ function Dock.Refresh()
     if entry then
       local ok = entry.have >= entry.need
       row.itemID = entry.itemID
-      local recipe = entry.recipes[1] and (" " .. W.Color(string.format(L("DOCK_FOR"), entry.recipes[1]), P.muted)) or ""
-      row.name:SetText(itemName(app, entry.itemID) .. recipe)
+      -- The recipe is in the action above: no suffix (in game it cut the name).
+      row.name:SetText(itemName(app, entry.itemID))
       row.count:SetText(ok and string.format("%d/%d", entry.have, entry.need) or tostring(entry.need - entry.have))
       local color = ok and P.green or P.text
       row.count:SetTextColor(color[1], color[2], color[3])
