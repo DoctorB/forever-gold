@@ -400,6 +400,23 @@ T.Case("crafting materials: where each comes from, one click per purchase (D73)"
   T.Eq(Recipe.Progress(app.batch, row.recipeID)[102], "bought")
 end)
 
+T.Case("a price request refused by the game during the call is reported at once", function()
+  local app, _, clock = craftingApp(nil, nil, nil, { money = 100000 })
+  app:ObserveProfession()
+  clock.advance(1)
+  local row = app.opportunities.results.crafting.learned[1]
+  local purchase = app.purchases.purchase
+  purchase.StartCommodity = function()
+    app:OnEvent("ADDON_ACTION_BLOCKED", "ForeverGold", "UNKNOWN()")
+    return true
+  end
+  T.Ok(app:BuyMaterials(row))
+  T.Eq(app.purchases.current.state, "rejected")
+  T.Eq(app.purchases.current.reason, "blocked", "no 30 s wait for a quote that never comes")
+  T.Eq(app.batch.active, false, "the run stops: nothing else to buy")
+  T.Eq(app.batch.stopReason, "blocked")
+end)
+
 T.Case("crafting materials: in the bags nothing to buy; not on the AH no button", function()
   local app, ns, clock = craftingApp({ [102] = 100 })
   app:ObserveProfession()

@@ -195,12 +195,17 @@ function Purchases:Send(current)
       self.trace("request", { kind = "quote", itemID = plan.itemID, ready = ready == nil and "unknown" or ready })
     end
     current.sentAt = self.clock()
+    -- "quoting" before the call: the client reports a refused call
+    -- (ADDON_ACTION_BLOCKED) during it, and OnBlocked then rejects the
+    -- purchase at once (in game 2026-12-10 the block came inside the call
+    -- and the purchase waited 30 s for a quote that never came).
+    set(self, "quoting")
     local ok, err = self.purchase:StartCommodity(plan.itemID, plan.quantity)
+    if current.state ~= "quoting" then return false, current.reason end
     if not ok then
       set(self, "failed", "request_failed:" .. tostring(err))
       return false, "request_failed"
     end
-    set(self, "quoting")
     self.scheduler:After(Purchases.QUOTE_TIMEOUT, function()
       if alive(self, current, { quoting = true }) then set(self, "rejected", "no_quote") end
     end)

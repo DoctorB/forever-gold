@@ -200,7 +200,10 @@ App.VIEW_CHEAPEST = 50
 -- the gathering materials keep their VIEW_WATCHED cheapest auctions, so the
 -- Crafting tab, the main page and the sales plan work right after /reload
 -- (owner 2026-12-10: "a seguito di un reload perdo sempre tutti i dati").
-App.VIEW_WATCHED = 20
+App.VIEW_WATCHED = 10
+-- Fields kept for those auctions (no item link: it tripled the file, 6 -> 9.4
+-- MB on the Mac 2026-12-10; materials and gathering items have no variants).
+local WATCHED_FIELDS = { "itemKey", "quantity", "buyoutTotal", "unitPrice", "divisible", "source", "buyable", "id" }
 -- A view older than this is not restored: the auctions have changed too much.
 App.VIEW_MAX_AGE = 2 * 3600
 
@@ -246,10 +249,11 @@ function App:SaveView()
     for _, listing in ipairs(view and view.listings or {}) do order[#order + 1] = listing end
     table.sort(order, function(a, b) return unitCost(a) < unitCost(b) end)
     if #order > 0 then savedKeys = savedKeys + 1 end
+    local fields = keys[itemKey] and VIEW_FIELDS or WATCHED_FIELDS
     for rank, listing in ipairs(order) do
       if rank <= limit or (listing.id and used[listing.id]) then
         local copy = {}
-        for _, field in ipairs(VIEW_FIELDS) do copy[field] = listing[field] end
+        for _, field in ipairs(fields) do copy[field] = listing[field] end
         listings[#listings + 1] = copy
       end
     end

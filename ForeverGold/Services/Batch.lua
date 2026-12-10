@@ -146,6 +146,11 @@ function Batch:OnPurchase(current)
   elseif state == "uncertain" then
     -- Unknown outcome: never continue spending blindly.
     self:Stop("uncertain")
+  elseif state == "rejected" and current.reason == "blocked" then
+    -- The game refused the request: every next one would be refused too.
+    self.skipped = self.skipped + 1
+    if self.current then self.current.outcome = "skipped" end
+    self:Stop("blocked")
   elseif state == "rejected" or state == "failed" then
     self.skipped = self.skipped + 1
     if self.current then self.current.outcome = "skipped" end

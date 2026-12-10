@@ -167,9 +167,31 @@ function W.Label(parent, size, color, justify)
 end
 
 -- Flat button. kind: "primary" (gold), "secondary" (grey), "link" (text only).
+-- Built on UIPanelButtonTemplate with its textures hidden: purchases from
+-- the plain flat buttons were refused by the game (ADDON_ACTION_BLOCKED at
+-- the price request, Mac 2026-12-10 09:55 and 10:02), while the template
+-- button had bought on 2026-12-08.
+W.BUTTON_TEMPLATE = "UIPanelButtonTemplate"
+
+local function stripTemplate(button)
+  for _, region in ipairs({ button:GetRegions() }) do
+    if region and region.GetObjectType and region:GetObjectType() == "Texture" then
+      region:SetAlpha(0)
+      region:Hide()
+    end
+  end
+  for _, getter in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture", "GetDisabledTexture" }) do
+    local texture = button[getter] and button[getter](button)
+    if texture then texture:SetAlpha(0) end
+  end
+  local text = button.GetFontString and button:GetFontString()
+  if text then text:SetAlpha(0) end
+end
+
 function W.FlatButton(parent, label, width, height, kind, onClick)
   local P = W.PALETTE
-  local button = CreateFrame("Button", nil, parent)
+  local button = CreateFrame("Button", nil, parent, W.BUTTON_TEMPLATE)
+  stripTemplate(button)
   button:SetSize(width or 110, height or 30)
   button.kind = kind or "secondary"
   if button.kind ~= "link" then

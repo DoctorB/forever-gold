@@ -208,10 +208,13 @@ T.Case("the spending step is reached only from a button click", function()
   T.NotOk(scanner:find("purchase", 1, true), "scanner never touches purchases")
 end)
 
-T.Case("every window, button, check box and text box is drawn flat (no Blizzard template)", function()
+T.Case("every window, button, check box and text box is drawn flat (no other Blizzard template)", function()
   for path, source in pairs(sources) do
     if path:match("^UI/") then
-      T.NotOk(code(source):find("Template\"", 1, true), path .. " creates a frame from a template")
+      -- One exception: the flat buttons sit on UIPanelButtonTemplate (its
+      -- textures hidden), the button kind the game accepted purchases from.
+      local body = code(source):gsub('W%.BUTTON_TEMPLATE = "UIPanelButtonTemplate"', "")
+      T.NotOk(body:find("Template\"", 1, true), path .. " creates a frame from a template")
     end
   end
 end)
