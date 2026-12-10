@@ -57,6 +57,34 @@ T.Case("every tab builds and refreshes; demo rows and details render", function(
   end)
 end)
 
+T.Case("recipe page: materials, where they come from, back to the list", function()
+  withClient(function(ns)
+    ns.UI.Commands.Handle("")
+    local Recipe, Main = ns.UI.Panels.recipe, ns.UI.Main
+    local row = { recipeID = 77, name = "Smelt Linen", profession = "Tailoring", outputItemID = 101, quantity = 1,
+      run = { crafts = 2, revenue = 500, profit = 120, exit = "ah", buyable = true, materials = {
+        { itemID = 101, need = 4, have = 1, missing = 3, source = "ah", cost = 90,
+          lots = { { listing = { itemKey = "i:101:0", divisible = true, unitPrice = 30 }, quantity = 3, cost = 90 } } },
+        { itemID = 102, need = 1, have = 1, missing = 0, source = "bags", cost = 0 },
+      } } }
+    Recipe.Open(77, "professions")
+    Recipe.last = row
+    Main.RefreshPanel("recipe")
+    local panel = Main.frame.panels.recipe
+    T.Ok(panel:IsShown(), "page shown")
+    T.Eq(Main.Advanced(), false, "in the simple view")
+    T.Ok(panel.title:GetText():find("Linen", 1, true), panel.title:GetText())
+    T.Ok(panel.rows[1]:IsShown() and panel.rows[2]:IsShown())
+    T.NotOk(panel.rows[3]:IsShown())
+    T.Eq(panel.rows[1].missing:GetText(), "3")
+    T.Ok(panel.bar.summary:GetText():find("3", 1, true), panel.bar.summary:GetText())
+    Recipe.Back()
+    T.Eq(Main.Advanced(), true)
+    T.Eq(Main.tab, "professions")
+    T.NotOk(panel:IsShown())
+  end)
+end)
+
 T.Case("details text expands the resale formula with the verified fee", function()
   withClient(function(ns)
     local results = ns.app:Demo()

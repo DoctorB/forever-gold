@@ -4,6 +4,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), SemVer version
 
 ## [Unreleased]
 
+### Added
+
+- A page for each recipe: click a recipe in Crafting, or "See the recipe"
+  on the main page. For every material it says how many you need, how many
+  you have and where to get the rest: the auction house, a merchant,
+  another recipe, and whether you can gather or smelt it yourself. When
+  everything missing is on sale at the auction house, "Buy materials" buys
+  exactly what is missing, one click per purchase; "Skip what I gather"
+  buys only what you cannot gather.
+- After `/reload` the prices of your recipes' materials and of what you
+  gather are still there (up to two hours after the scan), so the main
+  page and Crafting work at once.
+
 ### Fixed
 
 - After `/reload` the equipment upgrades are no longer searched again on the

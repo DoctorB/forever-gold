@@ -302,7 +302,14 @@ function PurchasePanel.Attach(app)
   app.bus:Subscribe("batch.state", function(batch)
     PurchasePanel.UpdateBatchButton()
     ns.UI.Main.RefreshTable()
-    if not batch.active and batch.stopReason and batch.stopReason ~= "reported" then
+    if not batch.active and batch.stopReason and batch.stopReason ~= "reported" and batch.kind == "materials"
+      and not batch.reported then
+      -- Materials of a recipe: nothing to sell to a merchant; the recipe page
+      -- keeps showing the outcome (UI/Recipe.lua).
+      ns.Print(string.format(L("RECIPE_DONE_CHAT"), batch.title or "?", batch.bought, fmt(batch.spent),
+        L("BATCH_STOP_" .. batch.stopReason)))
+      batch.reported = true
+    elseif not batch.active and batch.stopReason and batch.stopReason ~= "reported" and not batch.reported then
       ns.Print(string.format(L("BATCH_DONE"), L("BATCH_STOP_" .. batch.stopReason), batch.bought, fmt(batch.spent),
         fmt(batch.expected), fmt(batch.expected - batch.spent)))
       batch.stopReason = "reported"

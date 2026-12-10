@@ -10,6 +10,8 @@ local Main = { tab = "home", offset = 0, rows = {},
 ns.UI.Main = Main
 
 Main.TABS = { "home", "todo", "opportunities", "professions", "gather", "history", "portfolio", "settings" }
+-- Pages without a tab, shown in the simple view under the header (UI/Recipe.lua).
+Main.PAGES = { "recipe" }
 Main.ROW_HEIGHT = 18
 Main.COLUMNS = {
   { key = "item", width = 0.24 }, { key = "strategy", width = 0.19 }, { key = "qty", width = 0.05, right = true },
@@ -271,7 +273,7 @@ function Main.ApplyView()
   for _, region in ipairs({ frame.grip, frame.footer }) do
     if region then if advanced then region:Show() else region:Hide() end end
   end
-  if not advanced then Main.tab = "home" end
+  if not advanced and Main.tab ~= "recipe" then Main.tab = "home" end
 end
 
 function Main.SetAdvanced(on, tab)
@@ -475,6 +477,12 @@ function Main.SelectTab(tab)
     local color = name == tab and W.PALETTE.gold or W.PALETTE.text
     if frame.tabs[name].label then frame.tabs[name].label:SetTextColor(color[1], color[2], color[3]) end
   end
+  for _, name in ipairs(Main.PAGES) do
+    local panel = frame.panels[name]
+    if panel then
+      if name == tab then panel:Show() else panel:Hide() end
+    end
+  end
   if tab == "opportunities" then
     Main.RefreshTable()
   elseif ns.UI.Panels[tab] then
@@ -647,6 +655,13 @@ function Main.Ensure()
     panel:Hide()
     frame.panels[name] = panel
   end
+  for _, name in ipairs(Main.PAGES) do
+    local panel = CreateFrame("Frame", nil, frame)
+    panel:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -Main.HEADER)
+    panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    panel:Hide()
+    frame.panels[name] = panel
+  end
   buildOpportunities(frame.panels.opportunities)
   for name, builder in pairs(ns.UI.Panels) do
     if frame.panels[name] then builder.Build(frame.panels[name]) end
@@ -682,6 +697,16 @@ function Main.Ensure()
   layoutRows()
   Main.ApplyView()
   return frame
+end
+
+-- A page without a tab (Main.PAGES), in the simple view.
+function Main.OpenPage(name)
+  local frame = Main.Ensure()
+  if ns.app and ns.app.store then ns.app.store:Settings().advancedView = false end
+  Main.tab = name
+  frame:Show()
+  Main.ApplyView()
+  Main.SelectTab(name)
 end
 
 function Main.Toggle()

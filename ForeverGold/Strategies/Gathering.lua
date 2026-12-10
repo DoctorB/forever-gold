@@ -159,6 +159,23 @@ function Gathering.Skills(list)
   return skills
 end
 
+-- Whether the character can gather an item itself: { kind, can, skill?,
+-- low? } for a gathering material of one of its professions (cloth: any
+-- character, from its level), or nil.
+function Gathering.Source(itemID, skills, level)
+  for _, item in ipairs(Gathering.ITEMS) do
+    if item.itemID == itemID then
+      if item.kind == "cloth" then
+        return { kind = "cloth", can = (level or 0) >= item.low, low = item.low }
+      end
+      local have = skills and skills[item.kind]
+      if not have then return nil end
+      return { kind = item.kind, can = have >= item.skill, skill = item.skill }
+    end
+  end
+  return nil
+end
+
 -- Item keys of every gathering item: kept by the history pruning, so their
 -- prices survive the 10,000-key cap.
 function Gathering.WatchedKeys()

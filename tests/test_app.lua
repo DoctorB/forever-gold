@@ -281,7 +281,7 @@ local CRAFT_RECIPES = {
   { id = 4, name = "Rare Bar", learned = false, reagents = { { 999, 1 } }, output = { 301, 1 } },
 }
 
-local function craftingApp(bags, extra, saved)
+local function craftingApp(bags, extra, saved, wallet)
   local trade = {
     GetBaseProfessionInfo = function() return { professionName = "Mining", skillLevel = 23, maxSkillLevel = 75 } end,
     GetAllRecipeIDs = function() return { 1, 2, 3, 4 } end,
@@ -303,7 +303,8 @@ local function craftingApp(bags, extra, saved)
     { itemID = 301, count = 1, buyout = 210 }, { itemID = 301, count = 1, buyout = 220 } }
   local globals = { C_TradeSkillUI = trade }
   for key, value in pairs(extra or {}) do globals[key] = value end
-  local app, ns, clock, ah = Fakes.App({ rows = rows, items = CRAFT_ITEMS, globals = globals, bags = bags, saved = saved })
+  local app, ns, clock, ah = Fakes.App({ rows = rows, items = CRAFT_ITEMS, globals = globals, bags = bags, saved = saved,
+    wallet = wallet })
   -- A small budget, so the crafting run needs more than one frame.
   app.store.db.settings.frameBudgetMs = 1
   ah.commodityItems[102] = true
@@ -361,6 +362,83 @@ T.Case("crafting: recipes survive a reload and a bound result has no AH exit", f
   local best = Crafting.Exits({ levels = {}, sellPrice = 10, bound = true }, 1, { feeBp = 500, bufferBp = 500 })
   T.Eq(best.exit, "vendor")
   T.Eq(reloaded.loaded, true)
+end)
+
+T.Case("crafting materials: where each comes from, one click per purchase (D73)", function()
+  local app, ns, clock, ah = craftingApp(nil, nil, nil, { money = 100000 })
+  app:ObserveProfession()
+  clock.advance(1)
+  local row = app.opportunities.results.crafting.learned[1]
+  local material = row.run.materials[1]
+  T.Eq(material.itemID, 102)
+  T.Eq(material.source, "ah")
+  T.Eq(material.need, 2 * row.run.crafts)
+  T.Eq(material.missing, material.need, "nothing in the bags")
+  T.Ok(row.run.buyable, "everything missing is on the AH")
+  local Recipe = ns.UI.Panels.recipe
+  local detail, buyable = Recipe.Summary(app, row)
+  T.Ok(buyable and detail:find(tostring(material.missing), 1, true), detail)
+  T.Eq(Recipe.Model(app, row).action, "buy")
+  local queue, total = app:MaterialsQueue(row)
+  T.Eq(#queue, 1, "one commodity purchase")
+  T.Eq(queue[1].commodity, true)
+  T.Eq(queue[1].quantity, material.missing)
+  T.Eq(total, material.missing * 30)
+  T.Ok(app:BuyMaterials(row))
+  T.Eq(app.batch.kind, "materials")
+  T.Eq(ah.calls.StartCommoditiesPurchase, 1, "the price is asked at once (the click that started it)")
+  T.Eq(ah.spendCalls, 0, "nothing spent before the second click")
+  app:OnEvent("COMMODITY_PRICE_UPDATED", 30, total)
+  T.Ok(app.batch.ready)
+  T.Eq(Recipe.Model(app, row).action, "confirm")
+  T.Ok(app.purchases:Confirm())
+  T.Eq(ah.spendCalls, 1)
+  app:OnEvent("COMMODITY_PURCHASE_SUCCEEDED")
+  T.Eq(app.batch.active, false)
+  T.Eq(app.batch.stopReason, "done")
+  T.Eq(app.batch.bought, 1)
+  T.Eq(Recipe.Progress(app.batch, row.recipeID)[102], "bought")
+end)
+
+T.Case("crafting materials: in the bags nothing to buy; not on the AH no button", function()
+  local app, ns, clock = craftingApp({ [102] = 100 })
+  app:ObserveProfession()
+  clock.advance(1)
+  local row = app.opportunities.results.crafting.learned[1]
+  T.Eq(row.run.materials[1].source, "bags")
+  T.Eq(row.run.materials[1].missing, 0)
+  T.NotOk(row.run.buyable)
+  local Recipe = ns.UI.Panels.recipe
+  local detail, buyable = Recipe.Summary(app, row)
+  T.NotOk(buyable)
+  T.Eq(detail, ns.L.RECIPE_CARD_ALL_BAGS)
+  T.Eq(Recipe.Model(app, row).action, nil, "no buy button")
+  T.Eq(select(2, app:BuyMaterials(row)), "nothing")
+  -- A material made by another recipe: no buy button either.
+  local crafted = { recipeID = 9, name = "X", run = { crafts = 1, materials = {
+    { itemID = 999, need = 1, have = 0, missing = 1, source = "craft", cost = 5, crafted = { name = "Rare", learned = false } },
+  } } }
+  local text, can = Recipe.Summary(app, crafted)
+  T.NotOk(can)
+  T.Ok(text:find("#999", 1, true) or text:find("make first", 1, true), text)
+end)
+
+T.Case("the saved view keeps recipe materials, and an old view is not restored", function()
+  local app, ns, clock = craftingApp()
+  app:ObserveProfession()
+  clock.advance(1)
+  local saved = app.store.db
+  local keys = {}
+  for _, listing in ipairs(saved.lastView.listings) do keys[listing.itemKey] = true end
+  T.Ok(keys["i:102:0"], "the ore of Smelt Bar is kept although it is no offer")
+  T.Ok(saved.lastView.saved.listings >= 1)
+  local again = Fakes.App({ saved = saved, items = CRAFT_ITEMS, clock = clock })
+  clock.advance(5)
+  T.Ok(again.opportunities.latest["i:102:0"], "restored after /reload")
+  clock.advance(ns.Core.App.VIEW_MAX_AGE + 60)
+  local late = Fakes.App({ saved = saved, items = CRAFT_ITEMS, clock = clock })
+  clock.advance(5)
+  T.Eq(next(late.opportunities.latest), nil, "older than two hours: not restored")
 end)
 
 T.Case("session-only mode hands the original table back", function()

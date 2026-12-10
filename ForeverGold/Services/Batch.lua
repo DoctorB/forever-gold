@@ -55,8 +55,19 @@ end
 function Batch:Start(list, cap)
   if self.active then return false, "busy" end
   if not Money.IsCopper(cap) or cap <= 0 then return false, "no_cap" end
-  local queue = Batch.Queue(list, self.stale and self.stale())
+  return self:StartQueue(Batch.Queue(list, self.stale and self.stale()), cap)
+end
+
+-- Starts a run over a queue built by the caller (the materials of a recipe:
+-- App:MaterialsQueue). info: { kind, recipeID, name } kept on the batch for
+-- the UI. Each entry gets `outcome` ("bought" or "skipped") once passed.
+function Batch:StartQueue(queue, cap, info)
+  if self.active then return false, "busy" end
+  if not Money.IsCopper(cap) or cap <= 0 then return false, "no_cap" end
   if #queue == 0 then return false, "nothing" end
+  info = info or {}
+  self.kind, self.recipeID, self.title = info.kind or "vendor", info.recipeID, info.name
+  self.reported = nil
   self.active, self.queue, self.index, self.cap = true, queue, 0, cap
   self.spent, self.expected, self.bought, self.skipped = 0, 0, 0, 0
   self.ready, self.stopReason, self.silent, self.needsClick = false, nil, 0, false
@@ -81,6 +92,7 @@ function Batch:Next(click)
       return
     end
     local stale = self.stale and self.stale()
+    if stale and stale[opportunity.itemID] then opportunity.outcome = "skipped" end
     if not (stale and stale[opportunity.itemID]) then
       local started = self.purchases:Begin(opportunity, left)
       if started then
@@ -91,6 +103,7 @@ function Batch:Next(click)
         self.purchases:Prepare(click)
         return
       end
+      opportunity.outcome = "skipped"
     end
     self.skipped = self.skipped + 1
   end
@@ -127,6 +140,7 @@ function Batch:OnPurchase(current)
   elseif state == "done" then
     self.spent = self.spent + (current.paid or current.plan.expectedTotal)
     self.bought = self.bought + 1
+    if self.current then self.current.outcome = "bought" end
     self.expected = self.expected + (current.plan.expectedRevenue or 0)
     self:Next()
   elseif state == "uncertain" then
@@ -134,6 +148,7 @@ function Batch:OnPurchase(current)
     self:Stop("uncertain")
   elseif state == "rejected" or state == "failed" then
     self.skipped = self.skipped + 1
+    if self.current then self.current.outcome = "skipped" end
     self:Next()
   elseif state == "cancelled" and current.reason ~= "replaced" then
     self:Stop("cancelled")

@@ -455,6 +455,7 @@ function Professions.Rows(app, list)
       colors = { [4] = (run.ownedValue or 0) > 0 and W.EMERALD or nil, [5] = run.exit == "vendor" and W.EMERALD or W.GOLD,
         [7] = gainColor },
       tip = tip,
+      onClick = function() ns.UI.Panels.recipe.Open(row.recipeID, "professions") end,
     }
   end
   return rows

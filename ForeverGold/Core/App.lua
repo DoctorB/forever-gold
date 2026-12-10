@@ -196,6 +196,24 @@ local VIEW_FIELDS = { "marketKey", "itemKey", "quantity", "buyoutTotal", "unitPr
 -- VIEW_CHEAPEST buyable ones are kept: on the live server one item had 3,285
 -- auctions and the saved view grew to about 95,000 lines.
 App.VIEW_CHEAPEST = 50
+-- Besides the opportunities, the materials and products of the recipes and
+-- the gathering materials keep their VIEW_WATCHED cheapest auctions, so the
+-- Crafting tab, the main page and the sales plan work right after /reload
+-- (owner 2026-12-10: "a seguito di un reload perdo sempre tutti i dati").
+App.VIEW_WATCHED = 20
+-- A view older than this is not restored: the auctions have changed too much.
+App.VIEW_MAX_AGE = 2 * 3600
+
+-- Item IDs whose cheapest auctions are saved with the view.
+function App.ViewWatched()
+  local watched = {}
+  for _, recipe in ipairs(ns.Data.Recipes.List()) do
+    for _, reagent in ipairs(recipe.reagents or {}) do watched[reagent.itemID] = true end
+    for _, output in ipairs(recipe.outputs or {}) do watched[output.itemID] = true end
+  end
+  for _, item in ipairs(ns.Strategies.Gathering.ITEMS) do watched[item.itemID] = true end
+  return watched
+end
 
 local function unitCost(listing)
   if not listing.buyable or not listing.buyoutTotal or (listing.quantity or 0) <= 0 then return math.huge end
@@ -214,14 +232,22 @@ function App:SaveView()
       if listing and listing.id then used[listing.id] = true end
     end
   end
-  local listings = {}
-  for itemKey in pairs(keys) do
+  local watched = App.ViewWatched()
+  local limits = {}
+  for itemKey in pairs(keys) do limits[itemKey] = App.VIEW_CHEAPEST end
+  for itemKey in pairs(self.opportunities.latest) do
+    local itemID = ns.Data.Schema.ItemIDOf(itemKey)
+    if not limits[itemKey] and itemID and watched[itemID] then limits[itemKey] = App.VIEW_WATCHED end
+  end
+  local listings, savedKeys = {}, 0
+  for itemKey, limit in pairs(limits) do
     local view = self.opportunities.latest[itemKey]
     local order = {}
     for _, listing in ipairs(view and view.listings or {}) do order[#order + 1] = listing end
     table.sort(order, function(a, b) return unitCost(a) < unitCost(b) end)
+    if #order > 0 then savedKeys = savedKeys + 1 end
     for rank, listing in ipairs(order) do
-      if rank <= App.VIEW_CHEAPEST or (listing.id and used[listing.id]) then
+      if rank <= limit or (listing.id and used[listing.id]) then
         local copy = {}
         for _, field in ipairs(VIEW_FIELDS) do copy[field] = listing[field] end
         listings[#listings + 1] = copy
@@ -232,13 +258,18 @@ function App:SaveView()
   self.store.db.lastView = {
     snapshot = { id = s.id, marketKey = s.marketKey, mode = s.mode, scope = s.scope, coverage = s.coverage,
       started = s.started, finished = s.finished, counts = s.counts },
-    listings = listings,
+    listings = listings, saved = { keys = savedKeys, listings = #listings },
   }
 end
 
 function App:RestoreView()
   local saved = self.store.db.lastView
   if type(saved) ~= "table" or type(saved.snapshot) ~= "table" or type(saved.listings) ~= "table" then return false end
+  local finished = saved.snapshot.finished
+  if type(finished) == "number" and self.clock() - finished > App.VIEW_MAX_AGE then
+    self.diagnostics:Trace("view_expired", { age = self.clock() - finished })
+    return false
+  end
   local snapshot = ns.CopyTable(saved.snapshot)
   snapshot.restored = true
   self.opportunities:Ingest(snapshot, ns.CopyTable(saved.listings))
@@ -538,6 +569,63 @@ App.GEAR_QUIET = 2
 -- unanswered request is not one: the auction may still be there).
 App.GEAR_GONE = { lot_gone = true, price_up = true, unavailable = true, has_bid = true, price_moved = true,
   grouped = true, is_commodity = true }
+-- Materials of a crafting row (Strategies/Crafting.Materials) ------------
+
+-- Whether the character can gather an item itself (Gathering.Source).
+function App:CanGather(itemID)
+  local okLevel, level = self.client:Call(nil, "UnitLevel", "player")
+  local source = ns.Strategies.Gathering.Source(itemID, self:GatheringSkills(),
+    okLevel and type(level) == "number" and level or nil)
+  return source ~= nil and source.can == true, source
+end
+
+-- Purchases that buy the missing materials of a crafting row, in recipe
+-- order: one per commodity, one per auction otherwise. opts.skipGatherable
+-- leaves out what the character can gather. Returns queue, expected total.
+App.MATERIALS_MARGIN_BP = 500 -- the spending cap allows 5 % over the planned total
+
+function App:MaterialsQueue(row, opts)
+  local queue, total = {}, 0
+  local run = row and row.run
+  for _, material in ipairs(run and run.materials or {}) do
+    local skip = opts and opts.skipGatherable and self:CanGather(material.itemID)
+    if material.source == "ah" and material.missing > 0 and not skip then
+      local lots = material.lots or {}
+      local first = lots[1] and lots[1].listing
+      local commodity = first and first.divisible == true or nil
+      if commodity == nil then commodity = self.ah:IsCommodity(material.itemID) end
+      local info = self.items and self.items:Read(material.itemID)
+      local base = { itemID = material.itemID, itemKey = (first and first.itemKey) or ("i:" .. material.itemID .. ":0"),
+        name = info and info.name, strategy = "material", commodity = commodity == true }
+      if commodity == true then
+        local entry = ns.CopyTable(base)
+        entry.lots, entry.quantity, entry.cost = lots, material.missing, material.cost
+        queue[#queue + 1] = entry
+      else
+        for _, lot in ipairs(lots) do
+          local entry = ns.CopyTable(base)
+          entry.lots, entry.quantity, entry.cost = { lot }, lot.quantity, lot.cost
+          if lot.listing and lot.listing.itemKey then entry.itemKey = lot.listing.itemKey end
+          queue[#queue + 1] = entry
+        end
+      end
+      total = total + material.cost
+    end
+  end
+  return queue, total
+end
+
+-- Starts buying the missing materials (spends nothing until each click).
+-- Returns ok, reason.
+function App:BuyMaterials(row, opts)
+  if not self.ah:IsOpen() then return false, "closed" end
+  local queue, total = self:MaterialsQueue(row, opts)
+  if #queue == 0 then return false, "nothing" end
+  local cap = total + ns.Economy.Money.ShareUp(total, App.MATERIALS_MARGIN_BP)
+  self.diagnostics:Trace("materials_start", { recipeID = row.recipeID, purchases = #queue, total = total, cap = cap })
+  return self.batch:StartQueue(queue, cap, { kind = "materials", recipeID = row.recipeID, name = row.name })
+end
+
 -- An AH view the equipment search can use: auctions from a scan of this
 -- session. After /reload only the few auctions behind the opportunities
 -- are restored, and a search on them would replace the real one with
@@ -1031,6 +1119,9 @@ function App:EvaluateCrafting()
     if current and not current.demo then current.crafting = crafting end
     self.lastCrafting = crafting
     self:RecordCrafting(crafting)
+    -- The recipes may be known only now (profession window): their
+    -- materials join the view kept across /reload.
+    self:SaveView()
     self.bus:Publish("crafting.updated", crafting)
   end)
   return true

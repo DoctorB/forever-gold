@@ -262,7 +262,9 @@ acquire = function(itemID, quantity, ctx, depth, visiting)
   if purchase and purchase.complete then
     local merchant = false
     for _, use in ipairs(purchase.used) do if use.level and use.level.merchant then merchant = true end end
-    result = { cost = purchase.cost, merchant = merchant }
+    -- used: the book levels bought from ({ level, units, cost }), for the
+    -- materials purchase (Crafting.Materials).
+    result = { cost = purchase.cost, merchant = merchant, used = purchase.used }
   else
     reason = purchase and "reagent_depth" or "reagent_not_on_ah"
     local made = craftCost(itemID, quantity, ctx, depth, visiting)
@@ -323,8 +325,49 @@ end
 -- stays computed at market prices, but the money to spend now only covers
 -- what is missing. Fills run.spend (gold to spend), run.ownedValue (market
 -- value of the reagents used from the bags) and run.owned[itemID] = units.
+-- Where each reagent of the run comes from: run.materials = { { itemID,
+-- need, have, missing, source, cost, lots?, crafted? } } in recipe order.
+-- source: "bags" (nothing missing), "ah" (the missing units on the AH),
+-- "merchant" (a merchant level is among the cheapest), "craft" (made by a
+-- producing recipe), "none". lots: the AH levels the missing units come from
+-- ({ listing, quantity, cost }). run.buyable: something is missing and all of
+-- it is on the AH.
+function Crafting.Materials(recipe, output, run, ctx)
+  local materials, missingAny, allAH = {}, false, true
+  for _, reagent in ipairs(recipe.reagents or {}) do
+    local need = reagent.quantity * run.crafts
+    local have = ctx.ownedCount and math.min(ctx.ownedCount(reagent.itemID) or 0, need) or 0
+    local material = { itemID = reagent.itemID, need = need, have = have, missing = need - have, cost = 0 }
+    if material.missing <= 0 then
+      material.source = "bags"
+    else
+      missingAny = true
+      local part = acquire(reagent.itemID, material.missing, ctx, 0, { [output.itemID] = true })
+      if not part then
+        material.source = "none"
+      elseif part.crafted then
+        material.source, material.cost = "craft", part.cost
+        material.crafted = { recipeID = part.crafted.recipe.id, name = part.crafted.recipe.name,
+          crafts = part.crafted.crafts, learned = part.crafted.learned }
+      elseif part.merchant then
+        material.source, material.cost = "merchant", part.cost
+      else
+        material.source, material.cost, material.lots = "ah", part.cost, {}
+        for _, use in ipairs(part.used or {}) do
+          material.lots[#material.lots + 1] = { listing = use.level, quantity = use.units, cost = use.cost }
+        end
+      end
+      if material.source ~= "ah" then allAH = false end
+    end
+    materials[#materials + 1] = material
+  end
+  run.materials, run.buyable = materials, missingAny and allAH
+  return run
+end
+
 function Crafting.Spend(recipe, output, run, ctx)
   run.spend, run.ownedValue, run.owned = run.cost, 0, nil
+  Crafting.Materials(recipe, output, run, ctx)
   if not ctx.ownedCount then return run end
   local spend = 0
   for _, reagent in ipairs(recipe.reagents or {}) do

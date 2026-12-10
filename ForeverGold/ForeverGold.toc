@@ -70,6 +70,7 @@ UI\Settings.lua
 UI\Panels.lua
 UI\Home.lua
 UI\Simple.lua
+UI\Recipe.lua
 UI\Tooltips.lua
 UI\Feedback.lua
 UI\Commands.lua

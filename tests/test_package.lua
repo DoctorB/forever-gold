@@ -188,6 +188,9 @@ T.Case("the spending step is reached only from a button click", function()
         if path == "UI/Home.lua" then
           -- Inside an action's run, which only the row button calls (below).
           T.Ok(line:match("^%s*app%.purchases:Confirm%(%)%s*$"), "Home: " .. line)
+        elseif path == "UI/Recipe.lua" then
+          -- The recipe page's buy button (materials of a recipe, D73).
+          T.Ok(line:find("W.FlatButton(", 1, true), "Recipe: Confirm only inside a button OnClick: " .. line)
         else
           T.Eq(path, "UI/PurchasePanel.lua", "Confirm called outside the purchase panel")
           T.Ok(line:find("W.Button(", 1, true), "Confirm only inside a button OnClick: " .. line)

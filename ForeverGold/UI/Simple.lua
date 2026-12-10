@@ -127,13 +127,25 @@ function Simple.Actions(app)
     local run = row.run
     if run and (run.profit or 0) > 0 then
       local made = itemName(app, row.outputItemID, row.name)
+      -- Where the materials are, and one button when the AH has them all
+      -- (UI/Recipe.lua, design approved 2026-12-10).
+      local Recipe = ns.UI.Panels.recipe
+      local detail, buyable = Recipe.Summary(app, row)
+      local recipeID = row.recipeID
       actions[#actions + 1] = {
         itemID = row.outputItemID,
         title = string.format(L("SIMPLE_CRAFT_TITLE"), run.crafts * (row.quantity or 1), made),
-        detail = string.format(L("SIMPLE_CRAFT_DETAIL"), fmt(run.spend or run.cost or 0), fmt(run.revenue or 0)),
-        gain = run.profit, button = L("SIMPLE_BTN_HOW"), enabled = true,
+        detail = detail, primary = buyable and app.ah:IsOpen() and not app.batch.active,
+        gain = run.profit, enabled = true,
+        button = (buyable and app.ah:IsOpen() and not app.batch.active) and L("SIMPLE_BTN_MATERIALS") or L("SIMPLE_BTN_RECIPE"),
         tip = ns.UI.Panels.professions.Rows(app, { row })[1].tip,
-        run = function() ns.UI.Main.SetAdvanced(true, "professions") end,
+        run = function()
+          if buyable and app.ah:IsOpen() and not app.batch.active then
+            local ok, reason = app:BuyMaterials(row)
+            if not ok then ns.Print(L("RECIPE_REFUSED_" .. tostring(reason))) end
+          end
+          Recipe.Open(recipeID, "home")
+        end,
       }
     end
   end
