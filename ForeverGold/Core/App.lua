@@ -538,8 +538,17 @@ App.GEAR_QUIET = 2
 -- unanswered request is not one: the auction may still be there).
 App.GEAR_GONE = { lot_gone = true, price_up = true, unavailable = true, has_bid = true, price_moved = true,
   grouped = true, is_commodity = true }
+-- An AH view the equipment search can use: auctions from a scan of this
+-- session. After /reload only the few auctions behind the opportunities
+-- are restored, and a search on them would replace the real one with
+-- nothing (Mac SavedVariables 2026-12-10: 0 candidates after /reload).
+function App:GearView()
+  local snapshot = self.opportunities.lastSnapshot
+  return next(self.opportunities.latest) ~= nil and type(snapshot) == "table" and not snapshot.restored
+end
+
 function App:GearSoon()
-  if self.gearPending or not next(self.opportunities.latest) then return end
+  if self.gearPending or not self:GearView() then return end
   self.gearPending = true
   self.scheduler:After(App.GEAR_QUIET, function()
     self.gearPending = false
@@ -588,7 +597,7 @@ function App:EvaluateChunked(after, mode, itemIDs)
     end)
     self:EvaluateCrafting()
     -- Equipment upgrades from the same AH view, after every full pass.
-    if full and not (results and results.demo) and next(opportunities.latest) then self.gearFinder:Start("scan") end
+    if full and not (results and results.demo) and self:GearView() then self.gearFinder:Start("scan") end
     self:Progress("done", total, total, mode)
     if after then after(results) end
     if full and self.queuedIDs then

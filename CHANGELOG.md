@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), SemVer version
 
 ## [Unreleased]
 
+### Fixed
+
+- After `/reload` the equipment upgrades are no longer searched again on the
+  few auctions kept from the last scan, which emptied the list.
+
 ### Changed
 
 - A new main window, clean and simple. At the top your gold and, if you

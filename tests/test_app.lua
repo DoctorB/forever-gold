@@ -503,6 +503,11 @@ T.Case("opportunities survive /reload while the replicate cools down", function(
   T.Eq(results.list[1].profit, 300)
   T.Ok(results.snapshot.restored)
   T.Eq(again.scanner:Cooldown().remaining > 0, true, "cooldown remembered")
+  T.Eq(again.gearFinder.run, nil, "no equipment search on the restored auctions")
+  T.Eq(again:GearView(), false)
+  again:OnEvent("PLAYER_EQUIPMENT_CHANGED", 5)
+  clock.advance(30)
+  T.Eq(again.gearFinder.run, nil, "nor after an equipment change")
 end)
 
 T.Case("the saved view keeps the opportunity's lots and the cheapest auctions only", function()
