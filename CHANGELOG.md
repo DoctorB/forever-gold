@@ -28,6 +28,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), SemVer version
 
 ### Fixed
 
+- An internal error of Forever Gold while it works in the background (for
+  example in a battleground, with the add-on not in use) no longer opens
+  the game's error window: it is written to the add-on's diagnostics so it
+  can be fixed.
 - Items listed at absurd prices (far above what a merchant pays, with no
   sales seen yet) are no longer used as the price to sell at.
 - Selling waits while a scan is reading the auction house, so every

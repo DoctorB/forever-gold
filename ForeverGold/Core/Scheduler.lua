@@ -1,11 +1,29 @@
 -- Scheduler: timers bound to a generation, bounded backoff with jitter and
 -- frame-budgeted chunk processing. Clock, timer and random source are
 -- injected so the scanner can be replayed offline.
---   env = { now() seconds, preciseMs() milliseconds, after(delay, fn), random() [0,1) }
+--   env = { now() seconds, preciseMs() milliseconds, after(delay, fn), random() [0,1),
+--           report(where, err)? }
+-- With env.report (set in game by Core/Init.lua) an error in a timer or a
+-- chunk step is handed to it instead of reaching the client's error window:
+-- these run outside any event, e.g. after a bag change in a battleground.
+-- Without it (offline tests) errors are raised as usual.
 local _, ns = ...
 
 local Scheduler = {}
 ns.Core.Scheduler = Scheduler
+
+-- Calls fn(...); true when it returned, false when it failed and the
+-- failure was reported.
+function Scheduler:Run(where, fn, ...)
+  local report = self.env.report
+  if not report then
+    fn(...)
+    return true
+  end
+  local ok, err = pcall(fn, ...)
+  if not ok then report(where, err) end
+  return ok
+end
 
 function Scheduler.New(env)
   return setmetatable({ env = env, generation = 1, pending = 0 }, { __index = Scheduler })
@@ -27,7 +45,7 @@ function Scheduler:After(delay, fn)
   self.env.after(delay, function()
     self.pending = self.pending - 1
     if handle.cancelled or generation ~= self.generation then return end
-    fn()
+    self:Run("timer", fn)
   end)
   return handle
 end
@@ -58,7 +76,7 @@ function Scheduler:Chunk(first, last, budgetMs, step, done)
   end
   local function tick()
     if handle.cancelled or generation ~= self.generation then
-      if done then done(false, handle) end
+      if done then self:Run("chunk done", done, false, handle) end
       return
     end
     handle.frames = handle.frames + 1
@@ -67,10 +85,16 @@ function Scheduler:Chunk(first, last, budgetMs, step, done)
     repeat
       if index > last then
         account(started)
-        if done then done(true, handle) end
+        if done then self:Run("chunk done", done, true, handle) end
         return
       end
-      step(index)
+      if not self:Run("chunk step", step, index) then
+        -- A failed step stops the loop: the next frames would fail the same way.
+        handle.cancelled, handle.failed = true, index
+        account(started)
+        if done then self:Run("chunk done", done, false, handle) end
+        return
+      end
       nowMs = self.env.preciseMs()
       if nowMs - before > handle.slowestMs then handle.slowestMs, handle.slowestIndex = nowMs - before, index end
       before = nowMs

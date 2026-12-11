@@ -2051,3 +2051,78 @@ T.Case("main page: gathered materials are sold from the bags; at most three acti
   Simple.Actions = saved
   T.Eq(#Simple.Actions(app), 0, "nothing to do without prices")
 end)
+
+-- Errors outside events (timers, frame steps) -----------------------------
+
+T.Case("scheduler: without report, timer errors are raised (offline tests)", function()
+  local ns = T.LoadAddon()
+  local clock = Fakes.Clock()
+  local scheduler = ns.Core.Scheduler.New(clock.env())
+  scheduler:After(1, function() error("boom") end)
+  T.NotOk(pcall(clock.advance, 2), "raised")
+end)
+
+T.Case("scheduler: with report, a failing timer is reported, not raised", function()
+  local ns = T.LoadAddon()
+  local clock = Fakes.Clock()
+  local env, reports = clock.env(), {}
+  env.report = function(where, err) reports[#reports + 1] = where .. ": " .. tostring(err) end
+  local scheduler = ns.Core.Scheduler.New(env)
+  local after = false
+  scheduler:After(1, function() error("boom") end)
+  scheduler:After(2, function() after = true end)
+  T.Ok(pcall(clock.advance, 3), "not raised")
+  T.Eq(#reports, 1, "one report")
+  T.Ok(reports[1]:find("timer: .*boom") ~= nil, reports[1])
+  T.Ok(after, "later timers still run")
+end)
+
+T.Case("scheduler: a failing chunk step stops the loop and calls done(false)", function()
+  local ns = T.LoadAddon()
+  local clock = Fakes.Clock()
+  local env, reports = clock.env(), {}
+  env.report = function(where) reports[#reports + 1] = where end
+  local scheduler = ns.Core.Scheduler.New(env)
+  local steps, outcome, failedAt = 0, nil, nil
+  scheduler:Chunk(1, 10, 1000, function(index)
+    steps = steps + 1
+    if index == 3 then error("bad row") end
+  end, function(done, handle) outcome, failedAt = done, handle.failed end)
+  clock.advance(1)
+  T.Eq(steps, 3, "stopped at the failing step")
+  T.Eq(outcome, false, "done(false)")
+  T.Eq(failedAt, 3, "failing index")
+  T.Eq(reports[1], "chunk step", "reported")
+end)
+
+T.Case("app: errors are saved in diagnostics with the instance type, repeats counted", function()
+  local app = Fakes.App({ globals = { IsInInstance = function() return true, "pvp" end } })
+  app:Log("Crafting.lua:10: attempt to compare nil with number")
+  app:Log("Crafting.lua:10: attempt to compare nil with number")
+  app:Log("other")
+  local saved = app.store.db.diagnostics.errors
+  T.Eq(#saved, 2, "repeat folded")
+  T.Eq(saved[1].count, 2, "counted")
+  T.Eq(saved[1].instance, "pvp", "battleground recorded")
+  for index = 1, 30 do app:Log("e" .. index) end
+  T.Eq(#app.store.db.diagnostics.errors, 20, "bounded")
+end)
+
+T.Case("app: a crafting step failing in game is logged and frees the next run", function()
+  local app, ns, clock = craftingApp()
+  app:ObserveProfession()
+  clock.advance(5)
+  app.schedulerEnv.report = function(where, err) app:Log(where .. ": " .. tostring(err)) end
+  local Crafting = ns.Strategies.Crafting
+  local original = Crafting.RecipeStep
+  Crafting.RecipeStep = function() error("broken recipe") end
+  T.Ok(app:EvaluateCrafting(), "started")
+  T.Ok(pcall(clock.advance, 5), "no error reaches the client")
+  T.Eq(app.craftingRunning, false, "not stuck running")
+  local saved = app.store.db.diagnostics.errors
+  T.Ok(saved[#saved].message:find("chunk step: .*broken recipe") ~= nil, saved[#saved].message)
+  Crafting.RecipeStep = original
+  T.Ok(app:EvaluateCrafting(), "next run starts")
+  clock.advance(5)
+  T.Ok(app.lastCrafting ~= nil, "and finishes")
+end)

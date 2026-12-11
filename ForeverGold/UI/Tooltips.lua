@@ -67,7 +67,7 @@ function Tooltips.Lines(app, link)
   return lines
 end
 
-local function onItem(tooltip)
+local function addLines(tooltip)
   local app = ns.app
   if not app or not app.loaded or type(tooltip.GetItem) ~= "function" then return end
   local ok, _, link = pcall(tooltip.GetItem, tooltip)
@@ -75,6 +75,13 @@ local function onItem(tooltip)
   local okLines, lines = pcall(Tooltips.Lines, app, link)
   if not okLines then return end
   for _, line in ipairs(lines) do tooltip:AddLine("|cffe6b422Forever Gold|r " .. line, 0.9, 0.9, 0.9) end
+end
+
+-- Item tooltips show up everywhere (bags, chat links, battlegrounds): a
+-- failure only skips our lines and is logged.
+local function onItem(tooltip)
+  local ok, err = pcall(addLines, tooltip)
+  if not ok and ns.app then ns.app:Log("tooltip: " .. tostring(err)) end
 end
 
 function Tooltips.Install(env)

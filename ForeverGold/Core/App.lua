@@ -17,10 +17,31 @@ function App.New(env)
   return self
 end
 
+App.ERRORS_KEEP = 20
+
+-- Errors caught in events, bus listeners, timers and frame steps. Kept in
+-- memory and in ForeverGoldDB.diagnostics.errors (newest last, bounded), so
+-- an error seen in game can be read after a /reload or a logout; a repeat of
+-- the last one only raises its count.
 function App:Log(message)
+  message = tostring(message)
   self.errors = self.errors or {}
   self.errors[#self.errors + 1] = message
-  while #self.errors > 20 do table.remove(self.errors, 1) end
+  while #self.errors > App.ERRORS_KEEP do table.remove(self.errors, 1) end
+  local db = self.store and self.store.db
+  if not (db and db.diagnostics) then return end
+  local saved = db.diagnostics.errors or {}
+  db.diagnostics.errors = saved
+  local last = saved[#saved]
+  local now = self.clock()
+  if last and last.message == message:sub(1, 400) then
+    last.count, last.last = (last.count or 1) + 1, now
+    return
+  end
+  local ok, inInstance, kind = self.client:Call(nil, "IsInInstance")
+  saved[#saved + 1] = { t = now, message = message:sub(1, 400), count = 1,
+    instance = ok and inInstance and type(kind) == "string" and kind or nil }
+  while #saved > App.ERRORS_KEEP do table.remove(saved, 1) end
 end
 
 -- saved: the SavedVariables table as handed over by the client.
@@ -480,7 +501,10 @@ function App:Process(snapshot, listings)
     ns.Services.Opportunities.IngestListing(ingest, listing)
     if votes then Diagnostics.BuyoutVotesAdd(votes, listing) end
   end, function(grouped, groupHandle)
-    if not grouped then return end
+    if not grouped then
+      if groupHandle and groupHandle.failed then self.processing = false end
+      return
+    end
     self:ChunkTiming("group", groupHandle, groupStarted)
     self:RecordHistory(snapshot, job, ingest, votes)
   end)
@@ -524,7 +548,10 @@ function App:RecordHistory(snapshot, job, ingest, votes)
     History.RecordStep(job, index)
     if index % PROGRESS_EVERY == 0 then self:Progress("history", index, total, snapshot.mode) end
   end, function(done, handle)
-    if not done then return end
+    if not done then
+      if handle and handle.failed then self.processing = false end
+      return
+    end
     self:ChunkTiming("history", handle, startedAt, function(index)
       local key = job.order[index]
       return key, key and #job.byItem[key] or nil
@@ -719,7 +746,11 @@ function App:EvaluateChunked(after, mode, itemIDs)
     if index % PROGRESS_EVERY == 0 then self:Progress("evaluate", index, total, mode) end
   end, function(done, handle)
     if full then self.fullRunning = false end
-    if not done then return end
+    if not done then
+      -- A failed step (reported by the scheduler) leaves no newer run behind.
+      if handle and handle.failed then self.processing = false end
+      return
+    end
     self.processing = false
     self:ChunkTiming(full and "evaluate" or "evaluate_items", handle, startedAt, function(index)
       local key = job.keys[index]
@@ -1155,7 +1186,10 @@ function App:EvaluateCrafting()
   work:Chunk(1, #recipes, self.store:Settings().frameBudgetMs, function(index)
     ns.Strategies.Crafting.RecipeStep(job, index)
   end, function(done, handle)
-    if not done then return end
+    if not done then
+      if handle and handle.failed then self.craftingRunning = false end
+      return
+    end
     self.craftingRunning = false
     self:ChunkTiming("crafting", handle, startedAt, function(index)
       local recipe = recipes[index]

@@ -8,6 +8,10 @@ if type(env.CreateFrame) ~= "function" then return end
 
 local app = ns.Core.App.New(env)
 ns.app = app
+-- Timers and frame steps run outside any event (e.g. after a bag change in
+-- a battleground): their errors go to the add-on's own log, not to the
+-- client's error window (Core/Scheduler.lua).
+app.schedulerEnv.report = function(where, err) app:Log(where .. ": " .. tostring(err)) end
 
 local frame = env.CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")

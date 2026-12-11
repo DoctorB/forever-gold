@@ -692,7 +692,8 @@ function Main.Ensure()
     elapsedSince = elapsedSince + (elapsed or 0)
     if elapsedSince >= 1 then
       elapsedSince = 0
-      Main.UpdateProgress()
+      local ok, err = pcall(Main.UpdateProgress)
+      if not ok and ns.app then ns.app:Log("main window: " .. tostring(err)) end
     end
   end)
   layoutRows()
