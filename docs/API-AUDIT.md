@@ -101,6 +101,7 @@ row is discarded with a reason (`Money.Normalize`), never converted lossily.
 | `PlaceBid(auctionID, bidAmount)` | → `AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)` / `ITEM_PURCHASED(itemID)` | assisted purchase of an individual auction, click only, at buyout | **runtime_verified** from click (session 9) | outcome and errors | same |
 | `CancelCommoditiesPurchase`, `GetQuoteDurationRemaining` | — | cancels a rejected quote; quote expiry | present (from alpha.2 diagnostics) | quote duration | expired quote → new quote |
 | `GetItemKeyInfo(itemKey)` | → `ItemKeyInfo.isCommodity`; may arrive after `ITEM_KEY_ITEM_INFO_RECEIVED` | commodity recognition | **runtime_verified** (Pyrite) | value for a known material | unknown → rows treated as whole lots |
+| `GetItemCommodityStatus(itemLocation)` | → 0 unknown, 1 item, 2 commodity | commodity recognition of a bag item when posting, if the item key has not answered (D85) | documented, not seen in game | value on Forever | unknown → stackable = commodity |
 | `GetMoney`, `GetItemCount` | — | gold and bags for the cap and vendor check | **runtime_verified** | — | unknown → purchase not planned |
 | `C_AuctionHouse.SupportsCopperValues` | `() → bool` | recorded in diagnostics | documented | meaning on Forever | — |
 | `C_Item.GetItemInfo` | 18 values, `sellPrice` in 11th position | vendor price, name, class | **runtime_verified** (`sellPrice` = vendor price, session 8) | cold cache | nil → "vendor price unknown", no opportunity |

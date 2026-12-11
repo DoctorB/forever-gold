@@ -76,9 +76,14 @@ function Selling:Plan()
     else
       local sold = math.min(count, best.sold or count)
       local unitPrice, lowest = Selling.Price(market, sold, best)
-      local commodity = self.ah:IsCommodity(itemID) == true
       local info = self.items and self.items:Read(itemID)
       local stack = (info and info.stackCount) or 1
+      local first = byItem[itemID][1]
+      local commodity = self.ah:CommodityAt(itemID, first.bag, first.slot)
+      local guessed = commodity == nil
+      -- Still unknown: in the modern AH stackable items are commodities and
+      -- the rest single auctions (a wrong kind is ignored by the server).
+      if commodity == nil then commodity = stack > 1 end
       local actions, quantity = {}, 0
       if unitPrice then
         if commodity then
@@ -113,7 +118,7 @@ function Selling:Plan()
           result.lots[#result.lots + 1] = {
             itemID = itemID, name = (info and info.name) or outputs[itemID], bags = count, quantity = quantity,
             unitPrice = unitPrice, lowest = lowest, deposit = deposit, net = net, expected = expected,
-            merchant = merchant, commodity = commodity, actions = actions,
+            merchant = merchant, commodity = commodity, commodityGuessed = guessed or nil, actions = actions,
           }
         end
       end
@@ -174,7 +179,7 @@ function Selling:PostNext(itemID)
   end
   local record = { t = self.clock(), itemID = lot.itemID, name = lot.name, quantity = action.quantity,
     unitPrice = lot.unitPrice, lowest = lot.lowest, duration = duration, deposit = deposit,
-    commodity = lot.commodity, before = lot.bags }
+    commodity = lot.commodity, commodityGuessed = lot.commodityGuessed, before = lot.bags }
   if not ok then
     record.result = "error"
     record.error = tostring(err):sub(1, 120)
@@ -201,7 +206,7 @@ function Selling:Record(record)
   while #posts > Selling.KEEP do table.remove(posts, 1) end
   if self.trace then
     self.trace("post", { itemID = record.itemID, quantity = record.quantity, unitPrice = record.unitPrice,
-      commodity = record.commodity, result = record.result, error = record.error })
+      commodity = record.commodity, guessed = record.commodityGuessed, result = record.result, error = record.error })
   end
 end
 

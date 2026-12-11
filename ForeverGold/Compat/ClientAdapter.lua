@@ -25,6 +25,7 @@ ClientAdapter.SYMBOLS = {
   { "C_AuctionHouse.MakeItemKey", "C_AuctionHouse", "MakeItemKey" },
   { "C_AuctionHouse.SupportsCopperValues", "C_AuctionHouse", "SupportsCopperValues" },
   { "C_AuctionHouse.GetItemKeyInfo", "C_AuctionHouse", "GetItemKeyInfo" },
+  { "C_AuctionHouse.GetItemCommodityStatus", "C_AuctionHouse", "GetItemCommodityStatus" },
   { "C_AuctionHouse.GetQuoteDurationRemaining", "C_AuctionHouse", "GetQuoteDurationRemaining" },
   { "C_AuctionHouse.CancelCommoditiesPurchase", "C_AuctionHouse", "CancelCommoditiesPurchase" },
   { "C_AuctionHouse.PlaceBid", "C_AuctionHouse", "PlaceBid" },

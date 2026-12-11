@@ -28,6 +28,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), SemVer version
 
 ### Fixed
 
+- Selling a stackable crafted item (such as First Aid Kit) from the panel or
+  the Sell tab could do nothing: it is now listed the way the auction house
+  expects.
 - An internal error of Forever Gold while it works in the background (for
   example in a battleground, with the add-on not in use) no longer opens
   the game's error window: it is written to the add-on's diagnostics so it

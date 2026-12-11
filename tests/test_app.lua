@@ -1385,6 +1385,41 @@ T.Case("sell: crafted items in the bags, priced under the lowest listing, one au
   T.Ok(ns.UI.Panels.sell.Model(app).status:find("on the AH", 1, true))
 end)
 
+T.Case("sell: commodity not known by item key, asked of the bag slot", function()
+  local app, _, _, ah = sellingApp({ { itemID = 301, stackCount = 1 } })
+  ah.commodityItems[301] = nil
+  app.ah.commodity[301] = nil
+  app.client.env.C_AuctionHouse.GetItemCommodityStatus = function(loc)
+    T.Eq(loc.bag, 0)
+    return 2
+  end
+  local lot = app.selling:Plan().lots[1]
+  T.Eq(lot.commodity, true, "the slot says commodity")
+  T.Eq(lot.commodityGuessed, nil)
+  T.Ok(app.selling:PostNext())
+  T.Eq(ah.calls.PostCommodity, 1)
+  T.Eq(ah.calls.PostItem, nil, "a commodity sent as an item gets no answer")
+end)
+
+T.Case("sell: commodity unknown everywhere, a stackable item is posted as a commodity", function()
+  local app, _, _, ah = sellingApp({ { itemID = 301, stackCount = 1 } })
+  ah.commodityItems[301] = nil
+  app.ah.commodity[301] = nil
+  CRAFT_ITEMS[301].stackCount = 20
+  app.items.cache = app.items.cache or {}
+  local ok, err = pcall(function()
+    app.items.cache[301] = nil
+    local lot = app.selling:Plan().lots[1]
+    T.Eq(lot.commodity, true, "First Aid Kit, 2026-12-11")
+    T.Eq(lot.commodityGuessed, true)
+    T.Ok(app.selling:PostNext())
+    T.Eq(ah.calls.PostCommodity, 1)
+    T.Eq(app.store.db.posts[#app.store.db.posts].commodityGuessed, true)
+  end)
+  CRAFT_ITEMS[301].stackCount = nil
+  if not ok then error(err, 0) end
+end)
+
 T.Case("sell: closed AH, server refusal and no answer", function()
   local app, ns, clock, ah, bags = sellingApp({ { itemID = 301, stackCount = 1 } })
   app:OnEvent("AUCTION_HOUSE_CLOSED")

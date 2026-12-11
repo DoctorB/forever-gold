@@ -313,6 +313,26 @@ function AuctionHouse:IsCommodity(itemID)
   return nil
 end
 
+-- Whether the item in this bag slot is a commodity, asked of the slot
+-- itself (C_AuctionHouse.GetItemCommodityStatus: 1 item, 2 commodity,
+-- 0 not known yet). Used when GetItemKeyInfo has not answered: a stackable
+-- item posted as a single auction is ignored by the server without an
+-- answer (in game 2026-12-11: 5 First Aid Kit, "no_answer"). nil = unknown.
+function AuctionHouse:CommodityAt(itemID, bag, slot)
+  local known = self:IsCommodity(itemID)
+  if known ~= nil then return known end
+  local c = self.client
+  local itemLocation = c.env and c.env.ItemLocation
+  if type(itemLocation) ~= "table" then return nil end
+  local okLoc, loc = c:Call("ItemLocation", "CreateFromBagAndSlot", itemLocation, bag, slot)
+  if not okLoc or loc == nil then return nil end
+  local ok, status = c:Call("C_AuctionHouse", "GetItemCommodityStatus", loc)
+  if not ok or c:IsSecret(status) or type(status) ~= "number" then return nil end
+  if status == 2 then self.commodity[itemID] = true return true end
+  if status == 1 then self.commodity[itemID] = false return false end
+  return nil
+end
+
 -- Read-only request for the player's own auctions (OWNED_AUCTIONS_UPDATED).
 function AuctionHouse:QueryOwned()
   return self.client:Call("C_AuctionHouse", "QueryOwnedAuctions", {})
